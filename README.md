@@ -13,6 +13,19 @@ bun run dev
 
 Open the address printed by Vite. Run `bun run build` to produce the standalone static site in `dist/`. Use `bun run preview` to serve that build locally. The site uses relative asset paths and can be hosted under a subdirectory.
 
+## Publishing to GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) publishes the [live walkthrough](https://hulkholden.github.io/deepspace/) when you push a tag matching `v*`. It builds the tagged commit with the Bun version in `package.json` and the frozen lockfile, then uploads only `dist/`. Branch pushes and tag deletions skip deployment.
+
+To publish, choose a new version and tag the commit you want to deploy. For example, to publish version 1.0.1 from the current commit, run
+
+```sh
+git tag -a v1.0.1 -m "Release v1.0.1"
+git push origin refs/tags/v1.0.1
+```
+
+[Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/pages.yml) for the build log and site URL. The repository uses GitHub Actions as the Pages source, and the `github-pages` environment allows tags matching `v*`.
+
 ## Controls
 
 | Action | Desktop |
