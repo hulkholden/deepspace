@@ -4,14 +4,14 @@ A first-person Three.js walkthrough of a spacecraft operations deck. Walk throug
 
 ## Running the scene
 
-Use Node.js 22 or later and a browser with hardware-accelerated WebGL 2 and floating-point render targets. The models, surface texture, and code are all served locally. Audio starts muted.
+Use Bun for package management and Node.js 22 or later for the build tools. The walkthrough needs a browser with hardware-accelerated WebGL 2 and floating-point render targets. The models, surface texture, and code are all served locally. Audio starts muted.
 
 ```sh
-npm ci
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open the address printed by Vite. Run `npm run build` to produce the standalone static site in `dist/`. Use `npm run preview` to serve that build locally. The site uses relative asset paths and can be hosted under a subdirectory.
+Open the address printed by Vite. Run `bun run build` to produce the standalone static site in `dist/`. Use `bun run preview` to serve that build locally. The site uses relative asset paths and can be hosted under a subdirectory.
 
 ## Controls
 
