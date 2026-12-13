@@ -1,0 +1,126 @@
+uniform sampler2D paint, surface, lights, depth, reflection;
+uniform highp sampler2DShadow atlas;
+uniform samplerCube environment;
+uniform mat4 invVP;
+uniform highp sampler2D shadowData;
+uniform float time;
+uniform vec4 center[COUNT], power[COUNT];
+uniform vec3 eye, forward;
+uniform vec2 viewport;
+uniform bool mirror, probe;
+uniform float lamp, lens;
+varying vec2 vUv;
+
+vec3 reconstruct(vec2 uv) {
+  vec4 q=invVP*vec4(vec3(uv,texture(depth,uv).r)*2.-1.,1.);
+  return q.xyz/q.w;
+}
+// Screen-space contact shadows, with a world-space radius.
+float ambientOcclusion(vec3 p,vec3 n,float dist){
+  float obscured=0.;
+  float spin=6.283*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+  vec2 v=vec2(sin(spin),cos(spin));
+  const int samples=18;
+  for(int i=0;i<samples;i++){
+    float t=(float(i)+.5)/float(samples);
+    vec2 offset=v*(1.8+clamp(.37*viewport.y*lens/dist,8.,160.)*t*t);
+    vec3 delta=reconstruct(vUv+offset/viewport)-p;
+    float d=length(delta);
+    float cosine=dot(n,delta)/(d+.001);
+    obscured+=max(0.,cosine-.105)*(1.-smoothstep(.045,.38,d));
+    v=mat2(-.7374,.67549,-.67549,-.7374)*v;
+  }
+  return pow(clamp(1.-obscured*2.18/float(samples),.1,1.),1.7);
+}
+float shadow(int i,vec3 p,vec3 n,float NoL, float dist){
+  mat4 matrix=mat4(texelFetch(shadowData,ivec2(0,i),0),texelFetch(shadowData,ivec2(1,i),0),
+    texelFetch(shadowData,ivec2(2,i),0),texelFetch(shadowData,ivec2(3,i),0));
+  vec4 q=matrix*vec4(p+n*(.003+.0025*dist)*(1.2-NoL),1.);
+  if(q.w<=0.) return 0.;
+  vec3 ndc=q.xyz/q.w;
+  float edge=max(abs(ndc.x),abs(ndc.y));
+  if(edge>.99 || ndc.z>1.) return 0.;
+  vec2 uv=(vec2(i%6,i/6)+(ndc.xy*.5+.5))/6.;
+  float z=ndc.z*.5+.5-.00015;
+  float pcf=0.;
+  vec2 v=vec2(.38,1.12)/3072.;
+  for(int k=0;k<4;k++) {
+    pcf+=texture(atlas,vec3(uv+v,z));
+    v=vec2(v.y,-v.x);
+  }
+  return .25*pcf*(1.-smoothstep(.71,1.,edge));
+}
+const float pi=3.14159265;
+vec3 brdf(vec3 l,vec3 v,vec3 n,float nv,vec3 diff,vec3 f0,float r,float radius){
+  vec3 h=normalize(l+v);
+  float nl=max(dot(n,l),0.);
+  float nh=max(dot(n,h),0.);
+  float vh=max(dot(v,h),0.);
+  float a=min(1.,r*r+radius);
+  float a2=a*a;
+  float d=nh*nh*(a2-1.)+1.;
+  float D=a2/(pi*d*d);
+  float vis=.5/(nl*mix(nv,1.,a)+nv*mix(nl,1.,a)+.0001);
+  vec3 F=mix(f0,vec3(1.),pow(1.-vh,5.));
+  return nl*(diff/pi + D*vis*F);
+}
+void main(){
+  vec3 p=reconstruct(vUv);
+  vec3 V=eye-p;
+  float dist=length(V);
+  V/=dist;
+  vec4 a=texture(paint,vUv), b=texture(surface,vUv), e=texture(lights,vUv);
+  vec3 N=normalize(b.rgb*2.-1.);
+  float nv=max(.001,dot(N,V));
+  float rough=a.a;
+  vec3 base=a.rgb*a.rgb;
+  vec3 diffuse=base*(1.-b.a);
+  vec3 f0=mix(vec3(.04),base,b.a);
+  float ao=mirror || probe ? 1. : ambientOcclusion(p,N,dist);
+  vec3 lit=vec3(0.);
+  for(int i=0;i<COUNT;i++){
+    vec3 d=center[i].xyz-p;
+    float d2=dot(d,d);
+    float r2=center[i].w;
+    if(d2>r2 || dot(N,d)<0.) continue;
+    float len=sqrt(d2);
+    vec3 L=d/len;
+    float energy=1.-d2/r2;
+    energy*=energy/(d2+.14);
+    if(power[i].a>0.) energy*=shadow(i,p,N,dot(N,L),len);
+    if(power[i].r>power[i].b*1.5) energy*=.96+.105*sin(time*2.3+float(i));
+    if(energy>0.) lit+=brdf(L,V,N,nv,diffuse,f0,rough,abs(power[i].a)/(len+.32))*power[i].rgb*energy;
+  }
+  if(lamp>.0 && !probe){
+    vec3 l=eye-p;
+    if(mirror) l.y-=2.*eye.y;
+    vec3 lightDir=forward;
+    if(mirror) lightDir.y*=-1.;
+    float spot=max(0.,dot(-normalize(l),lightDir));
+    float spread=pow(spot,20.)+pow(spot,5.)*.09;
+    lit+=brdf(normalize(l),V,N,nv,diffuse,f0,rough,.065)*lamp*vec3(1.,.92,.77)*spread/(.4+dot(l,l));
+  }
+  vec3 R=reflect(-V,N);
+  vec3 F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
+  vec3 ambient=vec3(.111,.164,.244)*(.85+.20*N.y);
+  vec3 refl=ambient*.47;
+  if(!probe) {
+    // Parallax-correct a reflection probe to the nearest bay.
+    vec3 hit=(vec3(2.08,1.69,3.1)*sign(R)-vec3(p.x,p.y-1.71,0.))/R;
+    vec3 rv=vec3(p.x,p.y-1.71,0.)+R*max(.1,min(hit.x,min(hit.y,hit.z)));
+    refl=min(vec3(1.42),textureLod(environment,rv,rough*6.8+.53).rgb*.94);
+    if(!mirror && e.a>.1){
+      vec2 coord=vec2(vUv.x,1.-vUv.y)+N.xz*vec2(.16,.35);
+      vec3 planar=textureLod(reflection,coord,max(0.,rough*6.-.85)).rgb;
+      refl=mix(refl,planar*1.42,e.a);
+    }
+  }
+  if(e.a>.021 && e.a<.09) {
+    lit*=.15;
+    refl*=.36;
+  }
+  vec3 col=(lit*mix(.28,1.,ao)+ao*(ambient*diffuse+refl*F))+e.rgb*e.rgb*16.;
+  float mist=1.-exp(-dist*(.011+.0013*dist));
+  col=mix(col,vec3(.069,.148,.245),mist);
+  gl_FragColor=vec4(min(col,vec3(24.)),1.);
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070e16" />
+    <title>Deep Space — Deck 07</title>
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body class="loading">
+    <canvas id="view" aria-label="First-person view of Deck 07"></canvas>
+    <div id="status" role="status">Loading deck 07</div>
+    <header>
+      <div class="brand">
+        <img src="./mark.svg" width="44" height="44" alt="" />
+        <div>
+          <h1>Deep Space</h1>
+          <div class="location"><i></i>Deck 07 <span>/</span> <b id="bay">Operations</b></div>
+        </div>
+      </div>
+      <nav aria-label="Walkthrough controls">
+        <button id="audio" aria-label="Enable sound" aria-pressed="false" title="Enable sound (M)">
+          <svg viewBox="0 0 24 24">
+            <path d="M11 4 5.7 9H2.5v6h3.2l5.3 5z" />
+            <path class="off" d="m16 10 5 5m0-5-5 5" />
+            <path class="on" d="M15 8q4 4 0 8m3.5-11q7 7 0 14" />
+          </svg>
+        </button>
+        <button id="help" aria-label="Show controls" title="Controls (H)">
+          <svg viewBox="0 0 24 24">
+            <rect x="1.8" y="5" width="20.4" height="14" rx="2" />
+            <path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8" />
+          </svg>
+        </button>
+        <button id="expand" aria-label="Enter fullscreen" title="Fullscreen">
+          <svg viewBox="0 0 24 24">
+            <path class="off" d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" />
+            <path class="on" d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <div class="hints">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
+      <div>
+        <svg viewBox="0 0 24 24">
+          <rect x="5" y="1.5" width="14" height="21" rx="7" />
+          <path d="M12 6v4" /></svg
+        ><span>Drag to look</span>
+      </div>
+      <div><kbd>Shift</kbd><span>Run</span></div>
+      <div><kbd>F</kbd><span>Flashlight</span></div>
+    </div>
+    <div id="stick" aria-label="Move"><div></div></div>
+    <div id="swipe">Swipe to look</div>
+    <div class="aim"></div>
+    <dialog aria-labelledby="controlsTitle">
+      <div class="dialogTitle">
+        <h2 id="controlsTitle">Controls</h2>
+        <button id="close" title="Close controls" aria-label="Close controls">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        </button>
+      </div>
+      <dl class="desktop">
+        <div>
+          <dt>Move</dt>
+          <dd>W A S D</dd>
+        </div>
+        <div>
+          <dt>Look around</dt>
+          <dd>Drag or arrow keys</dd>
+        </div>
+        <div>
+          <dt>Lock mouse</dt>
+          <dd>Click the scene</dd>
+        </div>
+        <div>
+          <dt>Release mouse</dt>
+          <dd>Esc</dd>
+        </div>
+        <div>
+          <dt>Run</dt>
+          <dd>Hold Shift</dd>
+        </div>
+        <div>
+          <dt>Zoom</dt>
+          <dd>Hold right mouse</dd>
+        </div>
+        <div>
+          <dt>Flashlight</dt>
+          <dd>F</dd>
+        </div>
+        <div>
+          <dt>Sound</dt>
+          <dd>M</dd>
+        </div>
+        <div>
+          <dt>Show or hide interface</dt>
+          <dd>I</dd>
+        </div>
+      </dl>
+      <dl class="mobile">
+        <div>
+          <dt>Move</dt>
+          <dd>Left joystick</dd>
+        </div>
+        <div>
+          <dt>Look around</dt>
+          <dd>Swipe</dd>
+        </div>
+        <div>
+          <dt>Flashlight</dt>
+          <dd>Double tap</dd>
+        </div>
+      </dl>
+      <button id="reset">Return to starting view</button>
+    </dialog>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

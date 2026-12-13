@@ -1,0 +1,49 @@
+# Deep Space · Deck 07
+
+A first-person Three.js walkthrough of a spacecraft operations deck. Walk through two pressure frames to reach the observation window, or turn around to explore the equipment beside the aft airlock.
+
+## Running the scene
+
+Use Node.js 22 or later and a browser with hardware-accelerated WebGL 2 and floating-point render targets. The models, surface texture, and code are all served locally. Audio starts muted.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the address printed by Vite. Run `npm run build` to produce the standalone static site in `dist/`. Use `npm run preview` to serve that build locally. The site uses relative asset paths and can be hosted under a subdirectory.
+
+## Controls
+
+| Action | Desktop |
+| --- | --- |
+| Walk and strafe | W A S D |
+| Look around | Drag or use the arrow keys |
+| Capture or release the pointer | Click the scene or press Esc |
+| Run | Hold Shift |
+| Inspect instruments | Hold the right mouse button |
+| Flashlight | F |
+| Cabin sound and footsteps | M |
+| Hide or restore the interface | I |
+| Controls and return to starting view | H |
+
+On a touchscreen, use the left joystick to walk and swipe elsewhere to look. Double-tap for the flashlight. The keyboard icon opens the controls and reset menu.
+
+## Editing the scene
+
+- `src/scene.js` places equipment, collision bounds and light sources. Three.js coordinates are in metres, with Y up. The opening view looks toward negative Z.
+- `src/hull.js` builds the modular floor, ceiling, conduits, service cabinets and wall terminals.
+- `src/instruments.js` draws the shared animated display atlas and printed signage. The display content is simulated.
+- `src/geometry.js` batches the rigid meshes by bay. `src/renderer.js` and `src/glsl/` implement deferred shading, a static shadow atlas, ambient occlusion, a reflection probe, a live reflected floor view and HDR bloom.
+- `src/walk.js` handles navigation and collisions. `src/audio.js` synthesizes the cabin ambience and footsteps in the browser.
+
+The four Sculta exports in `public/models/` are ready to load. To regenerate them after editing the sources, use Sculta 0.4.6 and Python 3 from the project root.
+
+```sh
+sculta eval --strict --scene --out public/models/bulkhead.glb models/bulkhead.sculta
+sculta eval --strict --scene --out public/models/chair.glb models/chair.sculta
+sculta eval --strict --scene --out public/models/case.glb models/case.sculta
+python3 models/console.py
+```
+
+Sculta uses Z up and exports glTF with Y up. If you move the monitor openings in the console generator, update the display placements in `src/scene.js` to match. To regenerate the tileable metal texture, run `node tools/surface.mjs`. Its red and green channels store normal offsets, blue stores colour variation, and alpha stores roughness.
