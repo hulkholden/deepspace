@@ -1,5 +1,9 @@
 # Deep Space · Deck 07
 
+**[Explore Deck 07 in your browser](https://hulkholden.github.io/deepspace/)**
+
+[![The Deck 07 corridor with illuminated consoles, cargo cases and two circular pressure frames](docs/deck-07.jpg)](https://hulkholden.github.io/deepspace/)
+
 A first-person Three.js walkthrough of a spacecraft operations deck. Walk through two pressure frames to reach the observation window, or turn around to explore the equipment beside the aft airlock.
 
 ## Running the scene
