@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildScene } from './scene.js'
 import { instruments, signage } from './instruments.js'
+import { lettering } from './markings.js'
 import { createPipeline } from './renderer.js'
 import { walk } from './walk.js'
 
@@ -21,6 +22,7 @@ async function start() {
   const render = createPipeline(renderer, world.root, world.lamps, {
     alloy,
     decals: signage(),
+    markings: lettering(),
     displays: screens.displays,
   })
   const camera = new T.PerspectiveCamera(68, innerWidth / innerHeight, 0.04, 32)

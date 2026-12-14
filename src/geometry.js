@@ -147,17 +147,19 @@ export function batch(root, shader) {
   for (const { parts, nv, ni } of chunks.values()) {
     const geo = new T.BufferGeometry()
     function attribute(key, stride, format = Float32Array) {
-      const a = new T.BufferAttribute(new format(nv * stride), stride, format === Uint8Array)
+      const a = new T.BufferAttribute(new format(nv * stride), stride, format !== Float32Array)
       geo.setAttribute(key, a)
       return a
     }
     const position = attribute('position', 3),
       normal = attribute('normal', 3),
-      uv = attribute('uv', 2)
+      detail = attribute('detail', 3, Uint16Array)
     const paint = attribute('paint', 4, Uint8Array),
       surface = attribute('surface', 4, Uint8Array)
     const idx = nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni)
     const pt = new T.Vector3(),
+      local = new T.Vector3(),
+      size = new T.Vector3(),
       nmat = new T.Matrix3(),
       color = new T.Color(),
       em = new T.Color()
@@ -167,6 +169,13 @@ export function batch(root, shader) {
       nmat.getNormalMatrix(matrix)
       const { position: pos, normal: n, uv: tc } = g.attributes
       const kind = mat.kind || 0
+      // Normalized part coordinates survive the batch. They let the paint
+      // shader wear the exposed lips of each casing individually.
+      if (!kind) {
+        if (!g.boundingBox) g.computeBoundingBox()
+        g.boundingBox.getSize(size)
+        size.set(1 / (size.x || 1), 1 / (size.y || 1), 1 / (size.z || 1))
+      }
       color.copy(mat.color)
       if (mat.emissive) em.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity)
       else em.copy(color).multiplyScalar(mat.glow || 0)
@@ -187,7 +196,10 @@ export function batch(root, shader) {
         position.setXYZ(v, pt.x, pt.y, pt.z)
         pt.fromBufferAttribute(n, j).applyNormalMatrix(nmat)
         normal.setXYZ(v, pt.x, pt.y, pt.z)
-        if (kind && tc) uv.setXY(v, tc.getX(j), tc.getY(j))
+        if (!kind) {
+          local.fromBufferAttribute(pos, j).sub(g.boundingBox.min).multiply(size)
+          detail.setXYZ(v, local.x, local.y, local.z)
+        } else if (tc) detail.setXY(v, tc.getX(j), tc.getY(j))
         paint.setXYZW(v, color.r, color.g, color.b, light)
         surface.setXYZW(v, mat.metalness, mat.roughness, kind / 255, pulse)
       }

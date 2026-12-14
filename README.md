@@ -2,7 +2,7 @@
 
 **[Explore Deck 07 in your browser](https://hulkholden.github.io/deepspace/)**
 
-[![The Deck 07 corridor with illuminated consoles, cargo cases and two circular pressure frames](docs/deck-07.jpg)](https://hulkholden.github.io/deepspace/)
+[![Deck 07 with glowing instrument banks on both sides, exposed overhead pipes and two circular pressure frames](docs/deck-07.jpg)](https://hulkholden.github.io/deepspace/)
 
 A first-person Three.js walkthrough of a spacecraft operations deck. Walk through two pressure frames to reach the observation window, or turn around to explore the equipment beside the aft airlock.
 
@@ -21,11 +21,11 @@ Open the address printed by Vite. Run `bun run build` to produce the standalone 
 
 The [Pages workflow](.github/workflows/pages.yml) publishes the [live walkthrough](https://hulkholden.github.io/deepspace/) when you push a tag matching `v*`. It builds the tagged commit with the Bun version in `package.json` and the frozen lockfile, then uploads only `dist/`. Branch pushes and tag deletions skip deployment.
 
-To publish, choose a new version and tag the commit you want to deploy. For example, to publish version 1.0.1 from the current commit, run
+To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.1.1, run
 
 ```sh
-git tag -a v1.0.1 -m "Release v1.0.1"
-git push origin refs/tags/v1.0.1
+git tag -a v1.1.1 -m "Release v1.1.1"
+git push origin refs/tags/v1.1.1
 ```
 
 [Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/pages.yml) for the build log and site URL. The repository uses GitHub Actions as the Pages source, and the `github-pages` environment allows tags matching `v*`.
@@ -49,8 +49,8 @@ On a touchscreen, use the left joystick to walk and swipe elsewhere to look. Dou
 ## Editing the scene
 
 - `src/scene.js` places equipment, collision bounds and light sources. Three.js coordinates are in metres, with Y up. The opening view looks toward negative Z.
-- `src/hull.js` builds the modular floor, ceiling, conduits, service cabinets and wall terminals.
-- `src/instruments.js` draws the shared animated display atlas and printed signage. The display content is simulated.
+- `src/hull.js` builds the floor, cabinets and wall terminals. `src/overhead.js` routes the ducts, cable looms and ceiling lights.
+- `src/instruments.js` draws the ten animated display programs and bay signs. `src/markings.js` supplies the key legends, service labels and wear decals. The display content is simulated.
 - `src/geometry.js` batches the rigid meshes by bay. `src/renderer.js` and `src/glsl/` implement deferred shading, a static shadow atlas, ambient occlusion, a reflection probe, a live reflected floor view and HDR bloom.
 - `src/walk.js` handles navigation and collisions. `src/audio.js` synthesizes the cabin ambience and footsteps in the browser.
 

@@ -102,25 +102,26 @@ void main(){
   }
   vec3 R=reflect(-V,N);
   vec3 F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
-  vec3 ambient=vec3(.111,.164,.244)*(.85+.20*N.y);
+  vec3 ambient=vec3(.125,.153,.197)*(.85+.20*N.y);
   vec3 refl=ambient*.47;
   if(!probe) {
     // Parallax-correct a reflection probe to the nearest bay.
     vec3 hit=(vec3(2.08,1.69,3.1)*sign(R)-vec3(p.x,p.y-1.71,0.))/R;
     vec3 rv=vec3(p.x,p.y-1.71,0.)+R*max(.1,min(hit.x,min(hit.y,hit.z)));
-    refl=min(vec3(1.42),textureLod(environment,rv,rough*6.8+.53).rgb*.94);
+    refl=min(vec3(1.72),textureLod(environment,rv,rough*6.7+.45).rgb*.81);
     if(!mirror && e.a>.1){
-      vec2 coord=vec2(vUv.x,1.-vUv.y)+N.xz*vec2(.16,.35);
-      vec3 planar=textureLod(reflection,coord,max(0.,rough*6.-.85)).rgb;
-      refl=mix(refl,planar*1.42,e.a);
+      vec2 coord=vec2(vUv.x,1.-vUv.y)+N.xz*vec2(.18,.4);
+      vec3 planar=textureLod(reflection,coord,max(0.,rough*7.2-.78)).rgb;
+      refl=mix(refl,planar*1.53,e.a);
     }
   }
   if(e.a>.021 && e.a<.09) {
     lit*=.15;
     refl*=.36;
   }
-  vec3 col=(lit*mix(.28,1.,ao)+ao*(ambient*diffuse+refl*F))+e.rgb*e.rgb*16.;
-  float mist=1.-exp(-dist*(.011+.0013*dist));
-  col=mix(col,vec3(.069,.148,.245),mist);
+  vec3 col=(lit*mix(.18,1.,ao)+ao*(ambient*diffuse+refl*F))+e.rgb*e.rgb*16.;
+  float mist=1.-exp(-dist*(.008+.0011*dist));
+  vec3 air=mix(vec3(.054,.1,.154),vec3(.092,.076,.09),smoothstep(5.,8.,abs(p.z)));
+  col=mix(col,air,mist);
   gl_FragColor=vec4(min(col,vec3(24.)),1.);
 }

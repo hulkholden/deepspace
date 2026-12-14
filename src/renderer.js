@@ -102,6 +102,7 @@ export function createPipeline(renderer, root, lamps, textures) {
     uniforms: {
       alloy: uniform(textures.alloy),
       decals: uniform(textures.decals),
+      markings: uniform(textures.markings),
       displays: uniform(textures.displays),
       time: uniform(0),
       reflected: uniform(false),
@@ -183,7 +184,13 @@ export function createPipeline(renderer, root, lamps, textures) {
     stepUV: uniform(new T.Vector2()),
     prefilter: uniform(true),
   })
-  const finish = shader(finalFrag, { src: uniform(hdr.texture), phase: uniform(0) })
+  const finish = shader(finalFrag, {
+    src: uniform(hdr.texture),
+    depth: uniform(g.depthTexture),
+    phase: uniform(0),
+    focus: uniform(1),
+    clip: uniform(new T.Vector2()),
+  })
   levels.forEach((level, i) => {
     finish.uniforms['glow' + i] = uniform(level.texture)
   })
@@ -214,7 +221,8 @@ export function createPipeline(renderer, root, lamps, textures) {
       lastRotation.equals(camera.quaternion) &&
       Math.abs(lastZoom - camera.zoom) < 1e-5 &&
       light.uniforms.lamp.value === lamp
-    ) return
+    )
+      return
     lastPosition.copy(camera.position)
     lastRotation.copy(camera.quaternion)
     lastZoom = camera.zoom
@@ -235,6 +243,8 @@ export function createPipeline(renderer, root, lamps, textures) {
       input = level
     }
     finish.uniforms.phase.value = t % 30
+    finish.uniforms.focus.value = 1 / camera.zoom
+    finish.uniforms.clip.value.set(camera.near, camera.far)
     pass(finish, null)
   }
 }

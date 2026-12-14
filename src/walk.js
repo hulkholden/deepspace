@@ -25,9 +25,9 @@ export function walk(camera, obstacles) {
     lastTap = 0
 
   function restart() {
-    yaw = innerWidth < innerHeight * 0.81 ? -0.089 : -0.161
-    pitch = -0.037
-    camera.position.set(-0.51, 1.39, 5.69)
+    yaw = innerWidth < innerHeight * 0.81 ? -0.129 : -0.214
+    pitch = -0.008
+    camera.position.set(-0.72, 1.46, 5.67)
     motion.set(0, 0)
     body.remove('moved', 'clean')
     torch = false
@@ -202,7 +202,7 @@ export function walk(camera, obstacles) {
       stepSound()
     }
     bob = T.MathUtils.damp(bob, Math.min(1, distance / (dt + 0.0001)), 10, dt)
-    p.y = 1.39 + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
+    p.y = 1.46 + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.aspect = innerWidth / innerHeight
     camera.fov = clamp(78 - 16 * (camera.aspect - 0.8), 61, 82)
