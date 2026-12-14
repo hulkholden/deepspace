@@ -50,24 +50,49 @@ void main() {
   vec4 tx=texture(alloy,p.zy), ty=texture(alloy,p.xz), tz=texture(alloy,p.xy);
   vec4 dirt=tx*w.x+ty*w.y+tz*w.z;
   vec3 bump=w.x*vec3(0.,tx.g-.5,tx.r-.5)+w.y*vec3(ty.r-.5,0.,ty.g-.5)+w.z*vec3(tz.r-.5,tz.g-.5,0.);
-  float floorMask=(1.-smoothstep(.006,.038,P.y))*max(0.,n.y);
+  float floorMask=smoothstep(-.021,-.003,P.y)*(1.-smoothstep(.014,.038,P.y))*max(0.,n.y);
+  vec2 plane=w.y>.5?P.xz:(w.x>w.z?P.zy:P.xy);
+  vec2 footprint=fwidth(plane);
+  // Small, partial oily prints in the reach zone of the operators.
+  float printOil=0.;
+  if(P.y>.57 && P.y<2.24 && (k==3 || (k==0 && base.a==0.))){
+    vec2 cell=plane*vec2(7.2,6.4);
+    float seed=hash(floor(cell));
+    vec2 offset=(fract(cell)-.5+vec2(seed-.5,fract(seed*13.)-.5)*.52);
+    vec2 tip=mat2(.88,.475,-.475,.88)*offset*vec2(11.,7.8);
+    tip.y+=.19*tip.x*tip.x;
+    float ellipse=length(tip);
+    float ridge=length(tip-vec2(.22,-.27))+.15*tip.y;
+    float lines=cos(ridge*65.)*(1.-smoothstep(.0003,.0009,max(footprint.x,footprint.y)));
+    printOil=smoothstep(.52,.72,seed)*(1.-smoothstep(.58,1.,ellipse))*(.63+.28*lines)*dirt.a*2.;
+  }
   if (k==0 && base.a==0.) {
     vec3 extent=abs(local*2.-1.);
     // Second largest axis approaches one along the edges of a painted part.
     float rim=max(min(extent.x,extent.y),min(max(extent.x,extent.y),extent.z));
     float edge=smoothstep(.91,1.,rim);
-    float scratch=smoothstep(.67,.91,dirt.b);
-    float chip=smoothstep(.62,.74,dirt.b+.19*edge-.12*dirt.a);
+    // Long scuffs are cut through the enamel in the direction of travel.
+    vec2 rake=mat2(.993,.118,-.118,.993)*plane;
+    float streak=texture(alloy,rake*vec2(3.9,.44)).b;
+    float rub=smoothstep(.59,.73,streak)*smoothstep(.38,.61,dirt.a);
+    float scratch=max(smoothstep(.65,.85,dirt.b),rub);
+    float chip=smoothstep(.60,.74,dirt.b+.20*edge-.12*dirt.a);
     float metalEdge=clamp(chip+scratch*.36,0.,1.)*smoothstep(.2,.47,metal);
     color=mix(color,vec3(.31,.295,.28),metalEdge);
     color*=1.-smoothstep(.695,.81,1.-dirt.b+.17*edge)*.77;
     metal=mix(metal,.87,metalEdge);
     rough=mix(rough,.22,metalEdge);
+    float grime=smoothstep(.57,.79,1.-dirt.b+.12*edge+.077*dirt.a);
+    color*=mix(vec3(1.),vec3(.54,.48,.43),grime);
+    rough+=grime*.151-rub*.057;
+    float drag=floorMask*smoothstep(.45,.66,streak+dirt.b*.09);
+    rough-=drag*.07;
+    color*=1.+drag*.12;
   }
   color*=max(.12,1.+(dirt.b-.5)*mix(1.55,2.9,floorMask));
   rough+=mix(.34,.55,floorMask)*(dirt.a-.5);
-  if(k==1 || k==2){
-    float pitch=k==1?.049:.016;
+  if(k==2){
+    float pitch=.016;
     vec2 st=(abs(n.y)>.65?P.xz:abs(n.z)>.65?P.xy:P.zy)/pitch;
     st.x+=mod(floor(st.y),2.)*.5;
     vec2 delta=fract(st)-.5;
@@ -75,18 +100,18 @@ void main() {
     float aa=fwidth(h);
     if(h<.30 && aa<.22) discard;
     color*=mix(.12,1.,smoothstep(.28,.40,h));
-    vec2 bevel=delta*(1.-smoothstep(.29,.385,h))*2.45;
-    if(k==1) bump+=vec3(-bevel.x,0.,-bevel.y);
     if(aa>=.22) color*=.55;
   }
   if(k==3){
     vec3 rgb=texture(displays,tex).rgb;
-    float scan=1.+.105*sin(tex.y*2048.*3.14159)*clamp(1.-fwidth(tex.y)*1300.,0.,1.);
-    float wave=fract(tex.y*4.-time*.11);
-    glow=rgb*rgb*(1.62*scan+.19*exp(-wave*38.));
-    color=vec3(.004,.008,.012);
-    rough=.215;
-    bump*=.08;
+    float gain=16.*base.a*base.a;
+    float scan=1.+.15*sin(tex.y*2048.*3.14159)*(1.-smoothstep(.00032,.00099,fwidth(tex.y)));
+    float wave=fract(tex.y*4.-time*.115-gain);
+    float refresh=1.+.012*sin(time*42.+gain*127.);
+    glow=rgb*rgb*gain*refresh*(1.65*scan+.21*exp(-wave*38.));
+    color=vec3(.004,.008,.012)+.006*printOil;
+    rough+=.09*(dirt.a-.5);
+    bump*=.12;
   } else if(k==4 || k==6){
     vec4 label=k==4 ? texture(decals,tex) : texture(markings,tex);
     if(label.a<.43 || dirt.b<.31 || dirt.b>.81) discard;
@@ -97,7 +122,8 @@ void main() {
     glow=orbit(normalize(P-cameraPosition));
     metal=0.;
   }
-  n=normalize(n+bump*(.29+floorMask*.37));
+  rough+=.17*printOil;
+  n=normalize(n+bump*(.31+floorMask*.39));
   albedo=vec4(sqrt(color),clamp(rough,.145,.95));
   material=vec4(n*.5+.5,metal);
   radiance=vec4(sqrt(glow)*.25, k==3 || k==5 ? .05 : floorMask);

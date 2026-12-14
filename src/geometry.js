@@ -40,7 +40,6 @@ export const m = {
   amber: finish(0xff922b, 0.2, 0.31, 7),
   signal: finish(0xff3214, 0.14, 0.35, 5),
   green: finish(0x67ffb0, 0.18, 0.32, 3),
-  holes: finish(0x686976, 0.73, 0.32, 0, 1),
   mesh: finish(0x475564, 0.68, 0.35, 0, 2),
   screen: finish(0xeeeeee, 0.05, 0.24, 0, 3),
   label: finish(0xeeeeee, 0.35, 0.45, 0, 4),
@@ -136,7 +135,7 @@ export function batch(root, shader) {
     const { geometry: g, material: mat } = o
     const pos = g.attributes.position
     const z = Math.round(o.matrixWorld.elements[14] / 2)
-    const key = z + ':' + (mat.kind || 0)
+    const key = z + ':' + (mat.kind || 0) + (o.userData.deck ? ':deck' : '')
     if (!chunks.has(key)) chunks.set(key, { parts: [], nv: 0, ni: 0 })
     const b = chunks.get(key)
     b.parts.push(o)
@@ -208,7 +207,9 @@ export function batch(root, shader) {
     }
     geo.setIndex(new T.BufferAttribute(idx, 1))
     geo.computeBoundingSphere()
-    world.add(new T.Mesh(geo, shader))
+    const mesh = new T.Mesh(geo, shader)
+    if (!parts[0].userData.deck) mesh.layers.enable(1)
+    world.add(mesh)
   }
   cache.clear()
   return world

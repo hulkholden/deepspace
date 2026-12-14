@@ -1,10 +1,11 @@
 import { box, group, panel, cyl, hose, bolt, finish, m, pick, halfPi, sides } from './geometry.js'
+import { serviceTrench } from './trench.js'
 import { mark } from './markings.js'
 import { screen, label } from './instruments.js'
 
 const plates = [finish(0x646a75, 0.65, 0.31), finish(0x525e68, 0.72, 0.28), finish(0x565865, 0.74, 0.34)]
-export function deck(root) {
-  box(root, m.void, 0, -0.125, -0.7, 4.9, 0.1, 15.5)
+export function deck(root, trenchLights) {
+  box(root, m.void, 0, -0.416, -0.7, 4.9, 0.1, 15.5)
   for (let index = 0; index < 14; index++) {
     const floor = group(root, 0, 0, 6.4 - 1.1 * index)
     floor.rotation.x = -halfPi
@@ -27,15 +28,14 @@ export function deck(root) {
         box(floor, m.amber, s * 0.76, 0.52, 0.01, 0.068, 0.02, 0.006)
       }
     }
-    panel(floor, pick(plates), 0, 0, -0.034, 1.045, 1.073, 0.053, 0.069, 0.006)
-    if (index === 6 || index === 10) {
-      // A removable slatted trench sits across the deck at each threshold.
-      panel(floor, m.black, 0, 0, 0, 1.009, 0.805, 0.009, 0.037)
-      box(floor, m.void, 0, 0, 0.008, 0.974, 0.725, 0.007)
-      for (let j = -8; j <= 8; j++) {
-        box(floor, j % 3 ? m.iron : m.steel, j * 0.056, 0, 0.011, 0.025, 0.723, 0.018)
-        box(floor, m.dark, j * 0.056, 0, 0.021, 0.02, 0.698, 0.003)
-      }
+    const plate = pick(plates)
+    const threshold = index === 6 || index === 10
+    if (threshold || index % 2 === 1) {
+      serviceTrench(floor, plate, index, trenchLights)
+    } else {
+      panel(floor, plate, 0, 0, -0.034, 1.045, 1.073, 0.053, 0.069, 0.006)
+    }
+    if (threshold) {
       for (const side of sides) {
         box(floor, m.black, side * 0.628, 0, 0.004, 0.124, 0.808, 0.019)
         box(floor, m.steel, side * 0.628, 0, 0.013, 0.104, 0.748, 0.008)
@@ -46,29 +46,33 @@ export function deck(root) {
           box(floor, m.amber, side * 0.372, t * 0.402, 0.012, 0.043, 0.025, 0.011)
         }
       }
-    } else if (index % 2 === 1) {
-      panel(floor, m.black, 0, 0, 0.001, 0.91, 0.865, 0.003, 0.074, 0.002)
-      panel(floor, m.steel, 0, 0, 0.003, 0.881, 0.837, 0.004, 0.071, 0.002)
-      panel(floor, m.void, 0, 0, 0.007, 0.849, 0.802, 0.004, 0.064, 0.002)
-      panel(floor, m.holes, 0, 0, 0.012, 0.842, 0.797, 0.001, 0.064, 0.001)
-      for (const s of sides) for (const t of sides) bolt(floor, s * 0.393, t * 0.38, 0.012, 0.014)
-      for (const s of sides) {
-        box(floor, m.black, s * 0.445, 0, 0.012, 0.021, 0.617, 0.009)
-        box(floor, m.brass, s * 0.445, 0, 0.016, 0.007, 0.565, 0.005)
-        mark(floor, 'chips', s * 0.484, 0.04, 0.004, 0.543, 0.047, halfPi)
-      }
-    } else {
+    } else if (index % 2 === 0) {
       for (const side of sides) {
         panel(floor, m.iron, side * 0.288, 0, 0.002, 0.335, 0.901, 0.001, 0.038, 0.001)
         panel(floor, pick(plates), side * 0.288, 0, 0.005, 0.312, 0.878, 0.002, 0.034, 0.001)
-        panel(floor, m.black, side * 0.22, 0, 0.008, 0.061, 0.448, 0.004, 0.022, 0.001)
-        box(floor, m.steel, side * 0.22, 0, 0.012, 0.031, 0.33, 0.014, 0.006)
+        // Folding grip, rubber boot and pinned ends set into a dark liner.
+        const latch = group(floor, side * 0.218, 0, 0.009)
+        panel(latch, m.dark, 0, 0, 0.001, 0.134, 0.53, 0.005, 0.035, 0.002)
+        panel(latch, m.void, 0, 0, 0.004, 0.113, 0.504, 0.005, 0.031, 0.001)
+        cyl(latch, m.iron, 0, 0, 0.011, 0.021, 0.401, 'y', 12)
+        cyl(latch, m.rubber, 0, 0, 0.012, 0.022, 0.267, 'y', 12)
+        for (const t of sides) {
+          cyl(latch, m.nickel, 0, t * 0.145, 0.011, 0.023, 0.011, 'y', 12)
+          box(latch, m.dark, 0, t * 0.194, 0.011, 0.057, 0.064, 0.031, 0.009)
+          cyl(latch, m.steel, 0, t * 0.196, 0.013, 0.012, 0.09, 'x', 10)
+          box(latch, t > 0 ? m.mustard : m.slate, 0, t * 0.197, 0.028, 0.045, 0.016, 0.004)
+          for (const s of sides) box(latch, m.iron, s * 0.04, t * 0.197, 0.015, 0.017, 0.064, 0.029, 0.004)
+        }
         for (const t of sides) bolt(floor, side * 0.38, t * 0.38, 0.006, 0.015)
       }
       mark(floor, 'plate', 0, -0.36, 0.001, 0.179, 0.063)
-      mark(floor, 'arrow', 0.283, 0.287, 0.012, 0.076, 0.031, halfPi)
+      mark(floor, 'arrow', 0.308, 0.29, 0.012, 0.076, 0.031, halfPi)
       mark(floor, 'scuff', -0.309, 0.342, 0.011, 0.258, 0.143)
     }
+    // Exclude the entire deck assembly from its own reflection pass.
+    floor.traverse((part) => {
+      part.userData.deck = true
+    })
   }
 }
 
@@ -85,6 +89,76 @@ function fan(p, x, y, z, r) {
   cyl(p, m.black, x, y, z + 0.097, r * 0.25, 0.018)
   for (let j = -3; j <= 3; j++)
     box(p, m.iron, x + j * r * 0.242, y, z + 0.111, 0.014, r * (1.85 - 0.095 * j * j), 0.015)
+}
+
+// Hinged power cassette. The two upper harnesses turn over the mounting
+// rail, and the lower pair come back out through the strain reliefs.
+function relayCassette(b) {
+  const c = group(b, 0.239, 1.891, 0.323)
+  panel(c, m.iron, 0, 0, 0, 0.35, 0.825, 0.112, 0.035)
+  panel(c, m.black, 0, 0, 0.063, 0.299, 0.746, 0.044, 0.023)
+  for (const side of sides) {
+    const x = side * 0.148
+    for (const t of sides) bolt(c, x, t * 0.367, 0.086, 0.013)
+    box(c, m.steel, x, 0, 0.082, 0.012, 0.595, 0.026)
+    for (const y of [-0.285, 0.134, 0.277]) {
+      cyl(c, m.brass, x, y, 0.095, 0.015, 0.069, 'y', 10)
+      cyl(c, m.dark, x, y, 0.095, 0.017, 0.038, 'y', 10)
+    }
+  }
+  mark(c, 'relay', 0, 0.32, 0.092, 0.182, 0.037)
+  box(c, m.void, 0, 0.207, 0.093, 0.228, 0.153, 0.018)
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 0.034
+    box(c, m.iron, x, 0.211, 0.104, 0.031, 0.129, 0.031, 0.003)
+    box(c, i === 3 ? m.red : m.signal, x, 0.222, 0.123, 0.021, 0.076, 0.01)
+    for (let j = 0; j < 3; j++) box(c, m.gasket, x, 0.199 + j * 0.021, 0.13, 0.023, 0.004, 0.004)
+    box(c, i === 3 ? m.amber : m.rubber, x, 0.167, 0.124, 0.013, 0.008, 0.008)
+  }
+  for (let i = 0; i < 7; i++) {
+    box(c, m.iron, 0, 0.098 - i * 0.027, 0.103, 0.201, 0.017, 0.033).rotation.x = 0.45
+  }
+  mark(c, 'fuses', 0, -0.119, 0.094, 0.192, 0.034)
+  for (let i = 0; i < 2; i++) {
+    const x = (i - 0.5) * 0.117
+    for (const [j, mat] of [m.gasket, m.nickel, m.iron, i ? m.ice : m.green].entries())
+      cyl(c, mat, x, -0.224, 0.104 + j * 0.012, 0.056 - j * 0.009, 0.023, 'z', 20)
+    cyl(c, m.black, x, -0.224, 0.152, 0.019, 0.014, 'z', 16)
+    cyl(c, m.steel, x, 0.414, 0.024, 0.041, 0.057, 'y', 8)
+    cyl(c, m.gasket, x, 0.454, 0.024, 0.031, 0.059, 'y')
+    for (let j = 0; j < 3; j++) {
+      const dx = (j - 1) * 0.019
+      hose(
+        c,
+        [m.black, m.copper, m.rubber][j],
+        0.009,
+        [
+          [x + dx, 0.46, 0.024],
+          [x + dx, 0.508, 0.036],
+          [x - 0.046 + dx, 0.557, 0.081],
+          [x - 0.159 + dx, 0.616, 0.139],
+          [x - 0.184 + dx, 0.683, 0.152],
+          [x - 0.196 + dx, 0.828, 0.123],
+        ],
+        15,
+      )
+    }
+    cyl(c, m.brass, x, -0.41, -0.005, 0.036, 0.064, 'y', 8)
+    hose(c, i ? m.rubber : m.red, 0.019, [
+      [x, -0.438, -0.005],
+      [x, -0.52, 0.01],
+      [x * 0.72, -0.603, 0.054],
+      [x - 0.064, -0.751, 0.033],
+      [x - 0.121, -0.957, 0.022],
+      [x - 0.132, -1.027, 0.013],
+      [x - 0.132, -1.061, -0.017],
+    ])
+    cyl(c, m.iron, x - 0.132, -1.061, -0.021, 0.043, 0.032, 'z', 12)
+    cyl(c, m.brass, x - 0.132, -1.061, -0.006, 0.031, 0.018, 'z', 8)
+    cyl(c, m.gasket, x - 0.132, -1.061, 0.003, 0.024, 0.015, 'z', 12)
+  }
+  box(c, m.iron, -0.103, -0.814, -0.018, 0.191, 0.051, 0.166, 0.012)
+  for (const s of sides) bolt(c, -0.103 + s * 0.066, -0.813, 0.068, 0.012)
 }
 
 // Pale service bay with a glass-faced pressure dial and a hose that
@@ -112,6 +186,7 @@ function manifold(b, w) {
   mark(b, 'drip', x, 1.281, 0.297, 0.33, 0.2)
   mark(b, 'chips', -x, 1.985, 0.297, 0.28, 0.233, 0.49)
   mark(b, 'inlet', -0.247, 0.885, 0.297, 0.212)
+  relayCassette(b)
   for (const s of sides) {
     const a = s * 0.045
     const pipe = s > 0 ? m.gasket : m.iron
@@ -215,7 +290,10 @@ function decoder(p, x, width, side) {
   for (let j = 0; j < 5; j++) {
     const y = 0.069 - j * 0.034
     const z = 0.122 + j * 0.002
-    for (const s of sides) cyl(chassis, m.brass, s * end, y, 0.112, 0.019, 0.049, 'z', 8)
+    for (const s of sides) {
+      cyl(chassis, m.brass, s * end, y, 0.112, 0.019, 0.049, 'z', 8)
+      cyl(chassis, j === 2 ? m.red : m.nickel, s * end, y, 0.139, 0.016, 0.007, 'z', 12)
+    }
     hose(
       chassis,
       [m.rubber, m.black, m.copper, m.rubber, m.dark][j],
@@ -235,9 +313,41 @@ function decoder(p, x, width, side) {
     box(chassis, m.iron, s * width * 0.335, 0, 0.171, 0.031, 0.221, 0.024, 0.004)
     for (const t of sides) bolt(chassis, s * width * 0.335, t * 0.091, 0.184, 0.008)
     box(chassis, m.dark, s * (end + 0.028), 0, 0.116, 0.039, 0.211, 0.054, 0.008)
+    for (const t of sides) bolt(chassis, s * (end + 0.026), t * 0.084, 0.144, 0.009)
   }
   box(chassis, m.iron, 0, 0.142, 0.032, width, 0.038, 0.099, 0.008)
   mark(chassis, side === 1 ? 'relay' : 'sensor', 0, 0.142, 0.083, 0.155, 0.026)
+}
+
+function portBreakers(mount, x) {
+  const unit = group(mount, x, 0, 0.433)
+  panel(unit, m.slate, 0, 0, 0, 0.141, 0.83, 0.074, 0.027)
+  panel(unit, m.black, 0, 0, 0.042, 0.127, 0.774, 0.025, 0.018)
+  for (let i = 0; i < 9; i++) {
+    const y = 0.318 - i * 0.076
+    box(unit, m.iron, 0, y, 0.061, 0.098, 0.061, 0.028, 0.005)
+    cyl(unit, m.nickel, -0.016, y, 0.079, 0.021, 0.019, 'z', 8)
+    cyl(unit, m.gasket, -0.016, y, 0.092, 0.014, 0.014, 'z', 12)
+    const lever = group(unit, -0.016, y, 0.098)
+    lever.rotation.x = i === 2 || i === 6 ? 0.69 : -0.65
+    cyl(lever, m.steel, 0, 0, 0.015, 0.006, 0.036)
+    cyl(lever, i % 3 === 0 ? m.red : m.bone, 0, 0, 0.032, 0.009, 0.014)
+    box(
+      unit,
+      [m.amber, m.amber, m.iron, m.green, m.signal, m.signal, m.iron, m.signal, m.red][i],
+      0.026,
+      y,
+      0.079,
+      0.014,
+      0.034,
+      0.009,
+    )
+    box(unit, m.bone, 0.025, y - 0.023, 0.078, 0.018, 0.003, 0.007)
+  }
+  for (const s of sides) {
+    cyl(unit, m.iron, 0.06, s * 0.294, 0.074, 0.013, 0.133, 'y', 8)
+    cyl(unit, m.nickel, 0.06, s * 0.294, 0.074, 0.014, 0.038, 'y', 8)
+  }
 }
 
 function keypad(p, x, width, side, utility) {
@@ -268,6 +378,9 @@ function keypad(p, x, width, side, utility) {
     for (const j of sides) {
       cyl(g, m.iron, post + j * 0.033, 0.136, 0.056, 0.031, 0.044)
       cyl(g, m.copper, post + j * 0.033, 0.136, 0.087, 0.027, 0.027, 'z', 8)
+      cyl(g, m.iron, post + j * 0.026, -0.12, 0.042, 0.024, 0.019, 'z', 10)
+      cyl(g, m.brass, post + j * 0.026, -0.12, 0.053, 0.018, 0.009, 'z', 8)
+      cyl(g, m.gasket, post + j * 0.026, -0.12, 0.06, 0.014, 0.009, 'z', 10)
       hose(
         g,
         m.gasket,
@@ -302,6 +415,14 @@ export function workstation(p, x, w, mode) {
   box(g, m.black, 0, 1.28, 0.117, w - 0.04, 2.56, 0.23, 0.039)
   panel(g, m.iron, 0, 1.659, 0.239, w - 0.053, 1.355, 0.19, 0.037)
   const mount = group(g, port ? 0.041 : 0, 1.835, port ? 0.046 : 0)
+  if (port) {
+    portBreakers(mount, front * 0.5 + 0.072)
+    box(g, m.dark, -0.221, 1.405, 0.51, 0.434, 0.079, 0.091, 0.013)
+    for (let i = 0; i < 13; i++)
+      box(g, i === 10 ? m.amber : m.iron, -0.4 + 0.03 * i, 1.406, 0.56, 0.021, 0.039, 0.015)
+    mount.position.y += 0.059
+    mount.scale.y = 0.929
+  }
   panel(mount, m.dark, 0, 0, 0.356, front + 0.043, 1.023, 0.171, 0.046)
   panel(mount, m.black, 0, 0, 0.415, front, 1.002, 0.115, 0.038)
   panel(mount, m.steel, 0, 0, 0.477, front - 0.043, 0.954, 0.021, 0.028)

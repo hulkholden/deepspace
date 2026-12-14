@@ -18,9 +18,9 @@ export async function buildScene() {
   const root = new T.Group(),
     lamps = [],
     obstacles = []
-  function light(pos, color, intensity, range, aim = null, fov = 120, radius = 0.105) {
+  function light(pos, color, intensity, range, aim = null, fov = 120, radius = 0.105, scatter = 0) {
     const rgb = new T.Color(color).multiplyScalar(intensity).toArray()
-    lamps.push({ pos, rgb, range, aim, fov, radius })
+    lamps.push({ pos, rgb, range, aim, fov, radius, scatter })
   }
   function block(x, z, w, d) {
     obstacles.push({ x, z, w: w / 2, d: d / 2 })
@@ -31,7 +31,8 @@ export async function buildScene() {
     return obj
   }
 
-  deck(root)
+  const trenchLights = []
+  deck(root, trenchLights)
   ceiling(root, light)
   umbilicals(root)
   for (const [i, z] of [-0.22, -4.54].entries()) {
@@ -82,10 +83,19 @@ export async function buildScene() {
       add(root, 'chair', 0.939, 0.012, z - 0.347, halfPi - 0.54)
       block(0.939, z - 0.347, 0.784, 0.79)
     }
-    light([s * 1.746, 1.322, z + 0.271], 0x76dcff, 1.85, 2.25)
+    light([s * 1.746, 1.322, z + 0.271], 0x57d5ff, 1.68, 2.25)
     light([s * 1.557, 1.136, z - s * 0.537], 0xff1709, 1.42, 1.27)
     light([s * 1.582, 1.008, z + s * 0.19], 0xff1504, 0.81, 1.07, null, 120, 0.12)
-    light([s * 1.446, 0.316, z + 0.184], 0xff772a, 1.51, 1.75, [s * 0.55, 0.02, z + 0.811], 138)
+    light([s * 1.446, 0.316, z + 0.184], 0xff772a, 1.51, 1.75, [s * 0.55, 0.02, z + 0.811], 138, 0.105, 0.005)
+    light(
+      [s * 1.426, 0.552, z - s * 0.105],
+      0xff8436,
+      1.13,
+      1.28,
+      [s * 1.736, 0.235, z + s * 0.254],
+      145,
+      0.074,
+    )
     for (let i = 0; i < 3; i++) {
       const a = i * 0.059
       hose(p, i === 1 ? m.iron : m.rubber, 0.021, [
@@ -185,14 +195,15 @@ export async function buildScene() {
   )
   endWall(root, -8.205, false, light)
   endWall(root, 6.964, true, light)
-  light([0.39, 2.65, 3.53], 0xb6e6ff, 6.93, 3.73, [1.03, 1.21, 2.57], 137, 0.22)
+  light([0.39, 2.65, 3.53], 0x93dcff, 5.86, 3.73, [1.03, 1.21, 2.57], 137, 0.22)
   light([-0.88, 1.78, 4.21], 0x88ccff, 2.43, 3.72, [-1.12, 0.12, 2.19], 130, 0.22)
   light([0.18, 1.9, -1.61], 0x99dfff, 3.37, 3.9, [-0.69, 0.72, -2.11], 132, 0.22)
   light([-0.6, 0.44, -2.27], 0xff2a12, 2.36, 2.6)
   light([0.36, 2.94, -0.789], 0xff611f, 1.48, 2.33)
   light([-0.14, 2.86, 1.44], 0xff6c2e, 1.31, 2.36)
-  light([0.472, 0.73, 1.535], 0xff1e0a, 3.9, 2.5)
-  light([-0.262, 1.03, 1.156], 0x62d5ff, 3.17, 2.67)
+  light([0.793, 0.635, 1.822], 0xff1608, 3.9, 2.37)
+  light([0.146, 1.03, 1.368], 0x47cbff, 4.09, 2.71)
+  light([-0.71, 0.283, -5.235], 0xff4613, 2.83, 2.71)
   light([-1.38, 1.22, 1.73], 0xff4714, 1.39, 1.37)
   light([-1.3, 2.32, 0.82], 0xffd3ad, 1.66, 2.02)
   light([0.88, 2.15, 0.73], 0xbde2ff, 1.75, 2.21)
@@ -200,7 +211,7 @@ export async function buildScene() {
   light([1.08, 1.98, -3.06], 0x7bd5ff, 3.16, 2.73)
   light([-0.46, 0.85, 6.01], 0xff450f, 2.67, 3.56)
   lamps.sort((a, b) => Number(!!b.aim) - Number(!!a.aim))
-  return { root, lamps, obstacles }
+  return { root, lamps, obstacles, trenchLights }
 }
 
 function stationPipes(p) {
@@ -477,7 +488,8 @@ function endWall(root, z, aft, light) {
     for (let j = 0; j < 3; j++) box(p, m.signal, 0.224, 1.106 + j * 0.05, 0.343, 0.174, 0.023, 0.012)
   }
   box(p, m.gasket, 0, 2.278, 0.344, 1.301, 0.137, 0.183, 0.021)
-  box(p, aft ? m.signal : m.amber, 0, 2.28, 0.441, 1.118, 0.053, 0.047, 0.018)
+  box(p, m.signal, 0, 2.28, 0.441, 1.118, 0.065, 0.047, 0.018)
+  box(p, m.amber, 0, 2.28, 0.465, 1.094, 0.017, 0.005)
   for (let i = -2; i <= 2; i++) box(p, m.black, i * 0.26, 2.28, 0.443, 0.014, 0.123, 0.067)
   box(p, m.dark, 0, 2.603, 0.208, 1.29, 0.232, 0.199, 0.024)
   label(p, aft ? 5 : 15, 0, 2.603, 0.31, 0.761, 0.14)
@@ -489,6 +501,7 @@ function endWall(root, z, aft, light) {
     [offset, 0.011, z + (aft ? -1.407 : 1.407)],
     126,
     0.29,
+    0.0052,
   )
   light([offset + 0.212, 0.47, z + (aft ? -0.572 : 0.572)], 0xff5214, 3.4, 3.71)
 }

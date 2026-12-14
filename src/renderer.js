@@ -2,6 +2,7 @@ import * as T from 'three'
 import surfaceVert from './glsl/surface.vert?raw'
 import surfaceFrag from './glsl/surface.frag?raw'
 import lightFrag from './glsl/light.frag?raw'
+import volumeFrag from './glsl/volume.frag?raw'
 import finalFrag from './glsl/final.frag?raw'
 import { batch } from './geometry.js'
 
@@ -94,7 +95,27 @@ function shadowMaps(renderer, scene, lamps) {
   }
 }
 
-export function createPipeline(renderer, root, lamps, textures) {
+// The two texels per emitter hold its finite line segment and radiance.
+// Keep them out of the global loop over all the lights in the corridor.
+function trenchTable(bays) {
+  const data = new Float32Array(bays.length * 24)
+  bays.forEach((emitters, bay) => {
+    emitters.forEach(({ x, y, z, half, color, power, r }, i) => {
+      const offset = bay * 24 + i * 8
+      data.set([x, y, z, half], offset)
+      color
+        .clone()
+        .multiplyScalar(power)
+        .toArray(data, offset + 4)
+      data[offset + 7] = r
+    })
+  })
+  const table = new T.DataTexture(data, 6, bays.length, T.RGBAFormat, T.FloatType)
+  table.needsUpdate = true
+  return table
+}
+
+export function createPipeline(renderer, { root, lamps, trenchLights }, textures) {
   const material = new T.ShaderMaterial({
     glslVersion: T.GLSL3,
     vertexShader: surfaceVert,
@@ -124,11 +145,14 @@ export function createPipeline(renderer, root, lamps, textures) {
     hdr = target()
   const mip = { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true }
   const deck = target(1, 1, mip)
+  const haze = target()
   const probe = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false, ...mip })
   const light = shader(
     lightFrag,
     {
       ...shadowMaps(renderer, scene, lamps),
+      trench: uniform(trenchTable(trenchLights)),
+      haze: uniform(haze.texture),
       paint: uniform(null),
       surface: uniform(null),
       lights: uniform(null),
@@ -147,6 +171,17 @@ export function createPipeline(renderer, root, lamps, textures) {
     },
     { COUNT: lamps.length },
   )
+  // The beams share the light pass's camera, depth and shadow atlas. Only
+  // fixtures with suspended dust in their cone need volumetric integration.
+  const beams = lamps.flatMap(({ scatter }, i) => (scatter ? [new T.Vector2(i, scatter)] : []))
+  const volume = shader(
+    volumeFrag,
+    { ...light.uniforms, beams: uniform(beams) },
+    {
+      COUNT: lamps.length,
+      BEAMS: beams.length,
+    },
+  )
   function view(camera, buffer, out, face = 0) {
     material.uniforms.reflected.value = out === deck
     renderer.setRenderTarget(buffer)
@@ -164,6 +199,7 @@ export function createPipeline(renderer, root, lamps, textures) {
     u.mirror.value = out === deck
     u.probe.value = out === probe
     u.reflection.value = out === hdr ? deck.texture : null
+    if (out === hdr) pass(volume, haze)
     pass(light, out, face)
   }
   const cube = new T.CubeCamera(0.045, 30, probe)
@@ -207,6 +243,7 @@ export function createPipeline(renderer, root, lamps, textures) {
     renderer.setSize(w, h, false)
     g.setSize(w, h)
     hdr.setSize(w, h)
+    haze.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     deck.setSize(Math.ceil(w * 0.4), Math.ceil(h * 0.4))
     small.setSize(deck.width, deck.height)
     levels.forEach((level, i) => level.setSize(Math.ceil(w / 2 ** (1 + i)), Math.ceil(h / 2 ** (1 + i))))
@@ -230,6 +267,7 @@ export function createPipeline(renderer, root, lamps, textures) {
     material.uniforms.time.value = t
     light.uniforms.lamp.value = lamp
     mirror.copy(camera)
+    mirror.layers.set(1)
     mirror.position.y *= -1
     mirror.rotation.set(-camera.rotation.x, camera.rotation.y, 0, 'YXZ')
     if (camera.rotation.x < (camera.fov * Math.PI) / 360 + 0.07) view(mirror, small, deck)

@@ -11,6 +11,7 @@ export function walk(camera, obstacles) {
     joystick = $('stick')
   const stepSound = soundscape($('audio'))
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const eyeHeight = 1.385
   const motion = new T.Vector2(),
     stick = new T.Vector2()
   let yaw,
@@ -27,7 +28,7 @@ export function walk(camera, obstacles) {
   function restart() {
     yaw = innerWidth < innerHeight * 0.81 ? -0.129 : -0.214
     pitch = -0.008
-    camera.position.set(-0.72, 1.46, 5.67)
+    camera.position.set(-0.72, eyeHeight, 5.67)
     motion.set(0, 0)
     body.remove('moved', 'clean')
     torch = false
@@ -202,7 +203,7 @@ export function walk(camera, obstacles) {
       stepSound()
     }
     bob = T.MathUtils.damp(bob, Math.min(1, distance / (dt + 0.0001)), 10, dt)
-    p.y = 1.46 + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
+    p.y = eyeHeight + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.aspect = innerWidth / innerHeight
     camera.fov = clamp(78 - 16 * (camera.aspect - 0.8), 61, 82)

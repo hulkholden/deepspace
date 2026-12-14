@@ -19,7 +19,7 @@ async function start() {
   alloy.wrapS = alloy.wrapT = T.RepeatWrapping
   alloy.anisotropy = 4
   const screens = instruments()
-  const render = createPipeline(renderer, world.root, world.lamps, {
+  const render = createPipeline(renderer, world, {
     alloy,
     decals: signage(),
     markings: lettering(),

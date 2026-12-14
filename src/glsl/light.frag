@@ -1,8 +1,8 @@
-uniform sampler2D paint, surface, lights, depth, reflection;
+uniform sampler2D paint, surface, lights, depth, reflection, haze;
 uniform highp sampler2DShadow atlas;
 uniform samplerCube environment;
 uniform mat4 invVP;
-uniform highp sampler2D shadowData;
+uniform highp sampler2D shadowData, trench;
 uniform float time;
 uniform vec4 center[COUNT], power[COUNT];
 uniform vec3 eye, forward;
@@ -64,6 +64,43 @@ vec3 brdf(vec3 l,vec3 v,vec3 n,float nv,vec3 diff,vec3 f0,float r,float radius){
   vec3 F=mix(f0,vec3(1.),pow(1.-vh,5.));
   return nl*(diff/pi + D*vis*F);
 }
+vec3 wellLight(vec3 p,vec3 n,vec3 v,float nv,vec3 diff,vec3 f0,float rough) {
+  int bay=int(floor((6.4-p.z)/1.1+.5));
+  if(bay<0||bay>=textureSize(trench,0).y) return vec3(0.);
+  vec3 sum=vec3(0.);
+  for(int i=0;i<3;i++){
+    vec4 bar=texelFetch(trench,ivec2(i*2,bay),0);
+    if(bar.w<=0.) break;
+    vec4 lamp=texelFetch(trench,ivec2(i*2+1,bay),0);
+    vec3 delta=bar.xyz-p;
+    delta.z-=clamp(delta.z,-bar.w,bar.w);
+    float d2=dot(delta,delta);
+    float d=sqrt(d2+.000001);
+    float flux=.042*(1.-smoothstep(.18,.46,d))/(.003+d2);
+    sum+=brdf(delta/d,v,n,nv,diff,f0,rough,lamp.a/(d+.017))*lamp.rgb*flux;
+    // Diffuse return from the underside of the aluminium frame catches
+    // the top of the pipework even where the tube is alongside a hose.
+    vec3 bounce=normalize(vec3(delta.x,.025,.104));
+    float rim=(1.-smoothstep(.03,.32,d))*(1.-smoothstep(-.026,.003,p.y));
+    sum+=brdf(bounce,v,n,nv,diff,f0,rough,.23)*rim*(lamp.rgb*.28+vec3(.053,.091,.124));
+  }
+  return sum;
+}
+// Depth weights keep the halo behind close silhouettes and grating edges.
+vec3 fogLight(float dist){
+  ivec2 size=textureSize(haze,0);
+  vec2 point=vUv*vec2(size)-.5, f=fract(point);
+  ivec2 base=ivec2(floor(point));
+  vec4 sum=vec4(0.);
+  for(int i=0;i<4;i++){
+    ivec2 d=ivec2(i%2,i/2);
+    vec2 w=mix(1.-f,f,vec2(d));
+    vec4 h=texelFetch(haze,clamp(base+d,ivec2(0),size-1),0);
+    float dz=abs(dist-h.a);
+    sum+=vec4(h.rgb,1.)*w.x*w.y/(1.+dz*dz*14.);
+  }
+  return sum.rgb/max(.09,sum.w);
+}
 void main(){
   vec3 p=reconstruct(vUv);
   vec3 V=eye-p;
@@ -91,6 +128,10 @@ void main(){
     if(power[i].r>power[i].b*1.5) energy*=.96+.105*sin(time*2.3+float(i));
     if(energy>0.) lit+=brdf(L,V,N,nv,diffuse,f0,rough,abs(power[i].a)/(len+.32))*power[i].rgb*energy;
   }
+  if(p.y<.016 && abs(p.x)<.54){
+    lit*=mix(.15,1.,smoothstep(-.06,.007,p.y));
+    lit+=wellLight(p,N,V,nv,diffuse,f0,rough);
+  }
   if(lamp>.0 && !probe){
     vec3 l=eye-p;
     if(mirror) l.y-=2.*eye.y;
@@ -116,12 +157,15 @@ void main(){
     }
   }
   if(e.a>.021 && e.a<.09) {
-    lit*=.15;
-    refl*=.36;
+    // Keep the dark glass readable head-on. An oblique view picks up
+    // glints from the overheads and the equipment across the passage.
+    lit=min(lit*.275,vec3(.23));
+    refl*=mix(.58,.96,1.-nv);
   }
   vec3 col=(lit*mix(.18,1.,ao)+ao*(ambient*diffuse+refl*F))+e.rgb*e.rgb*16.;
-  float mist=1.-exp(-dist*(.008+.0011*dist));
+  float mist=1.-exp(-dist*(.007+.00135*dist));
   vec3 air=mix(vec3(.054,.1,.154),vec3(.092,.076,.09),smoothstep(5.,8.,abs(p.z)));
   col=mix(col,air,mist);
+  if(!mirror && !probe) col+=fogLight(dist);
   gl_FragColor=vec4(min(col,vec3(24.)),1.);
 }
