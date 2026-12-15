@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import surfaceVert from './glsl/surface.vert?raw'
 import surfaceFrag from './glsl/surface.frag?raw'
 import lightFrag from './glsl/light.frag?raw'
@@ -151,6 +152,13 @@ export function createPipeline(renderer, textures) {
   levels.forEach((level, i) => {
     finish.uniforms['glow' + i] = uniform(level.texture)
   })
+  // FXAA detects edges in the tone-mapped image, including emissive strips
+  // and reflections that aren't edges in the geometry buffers.
+  const color = target(1, 1, { type: T.UnsignedByteType })
+  const fxaa = shader(FXAAShader.fragmentShader, {
+    tDiffuse: uniform(color.texture),
+    resolution: uniform(new T.Vector2()),
+  })
   function resize() {
     revision++
     const budget = matchMedia('(pointer: coarse)').matches ? 1150000 : 2900000
@@ -160,6 +168,8 @@ export function createPipeline(renderer, textures) {
     renderer.setSize(w, h, false)
     g.setSize(w, h)
     hdr.setSize(w, h)
+    color.setSize(w, h)
+    fxaa.uniforms.resolution.value.set(1 / w, 1 / h)
     haze.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     deck.setSize(Math.ceil(w * 0.4), Math.ceil(h * 0.4))
     small.setSize(deck.width, deck.height)
@@ -179,7 +189,8 @@ export function createPipeline(renderer, textures) {
     finish.uniforms.phase.value = t % 30
     finish.uniforms.focus.value = 1 / camera.zoom
     finish.uniforms.clip.value.set(camera.near, camera.far)
-    pass(finish, null)
+    pass(finish, color)
+    pass(fxaa, null)
   }
 
   return function prepare({ root, lamps, trenchLights, gallery = false }) {

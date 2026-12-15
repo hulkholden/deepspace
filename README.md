@@ -23,11 +23,11 @@ Open the address printed by Vite. Append `#gallery` to start on Deck 03. Each sc
 
 The [Pages workflow](.github/workflows/pages.yml) publishes the [live walkthrough](https://hulkholden.github.io/deepspace/) when you push a tag matching `v*`. It builds the tagged commit with the Bun version in `package.json` and the frozen lockfile, then uploads only `dist/`. Branch pushes and tag deletions skip deployment.
 
-To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.3.1, run
+To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.3.2, run
 
 ```sh
-git tag -a v1.3.1 -m "Release v1.3.1"
-git push origin refs/tags/v1.3.1
+git tag -a v1.3.2 -m "Release v1.3.2"
+git push origin refs/tags/v1.3.2
 ```
 
 [Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/pages.yml) for the build log and site URL. The repository uses GitHub Actions as the Pages source, and the `github-pages` environment allows tags matching `v*`.
@@ -55,7 +55,7 @@ On a touchscreen, use the left joystick to walk and swipe elsewhere to look. Dou
 - `src/scene.js` lays out Deck 07. `src/hull.js` builds the floor, cabinets and wall terminals. `src/trench.js` builds the open grilles, pipework and inspection lights under the floor. `src/overhead.js` routes the ducts, cable looms and ceiling lights.
 - `src/gallery.js` places the pressure frames, windows, terminals and airlocks on Deck 03. `src/galleryHull.js` builds the polished floor, sidewalls, conduits and skylights.
 - `src/instruments.js` draws the ten shared display programs, four gallery programs and bay signs. `src/markings.js` supplies the key legends, service labels and wear decals. The display content is simulated.
-- `src/geometry.js` batches the rigid meshes by bay. `src/renderer.js` and `src/glsl/` handle deferred shading, shadows, ambient occlusion, volumetric light, reflections, depth of field and HDR bloom.
+- `src/geometry.js` batches the rigid meshes by bay. `src/renderer.js` and `src/glsl/` handle deferred shading, shadows, ambient occlusion, volumetric light, reflections, depth of field and HDR bloom. Both decks use fullscreen FXAA after tone mapping.
 - `src/walk.js` handles navigation and collisions. `src/audio.js` synthesizes the cabin ambience and footsteps in the browser.
 
 The seven Sculta exports in `public/models/` are ready to load. To regenerate them after editing the sources, use Sculta 0.4.6 and Python 3 from the project root.
