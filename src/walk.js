@@ -3,7 +3,7 @@ import { soundscape } from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const clamp = T.MathUtils.clamp
-export function walk(camera, obstacles) {
+export function walk(camera, selectDeck) {
   const canvas = $('view'),
     body = document.body.classList,
     keys = new Set()
@@ -11,7 +11,7 @@ export function walk(camera, obstacles) {
     joystick = $('stick')
   const stepSound = soundscape($('audio'))
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const eyeHeight = 1.385
+  let navigation
   const motion = new T.Vector2(),
     stick = new T.Vector2()
   let yaw,
@@ -26,16 +26,20 @@ export function walk(camera, obstacles) {
     lastTap = 0
 
   function restart() {
-    yaw = innerWidth < innerHeight * 0.81 ? -0.129 : -0.214
-    pitch = -0.008
-    camera.position.set(-0.72, eyeHeight, 5.67)
-    motion.set(0, 0)
-    body.remove('moved', 'clean')
+    clear()
+    const start = navigation.start(innerWidth / innerHeight)
+    yaw = start.yaw
+    pitch = start.pitch
+    camera.position.set(start.x, navigation.eyeHeight, start.z)
+    step = lastStep = bob = 0
+    body.remove('moved')
     torch = false
-    zoom = false
     camera.zoom = 1
   }
-  restart()
+  function enter(deck) {
+    navigation = deck
+    restart()
+  }
   function moveView(x, y, scale) {
     yaw -= (x * scale) / camera.zoom
     pitch = clamp(pitch - (y * scale) / camera.zoom, -1.4, 1.4)
@@ -83,6 +87,12 @@ export function walk(camera, obstacles) {
   window.addEventListener('blur', clear)
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
+    const number = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+    if (number && !e.repeat) {
+      selectDeck(Number(number[1]) - 1)
+      return
+    }
+    if (!navigation) return
     if (e.code === 'KeyH' && !e.repeat) {
       controls()
       return
@@ -164,8 +174,8 @@ export function walk(camera, obstacles) {
   // Circular footprint versus the cabinets, chair bases and gate thresholds.
   function collide(pos) {
     const radius = 0.21
-    pos.z = clamp(pos.z, -7.314, 6.155)
-    for (const o of obstacles) {
+    pos.z = clamp(pos.z, navigation.nearZ, navigation.farZ)
+    for (const o of navigation.obstacles) {
       const dx = pos.x - clamp(pos.x, o.x - o.w, o.x + o.w)
       const dz = pos.z - clamp(pos.z, o.z - o.d, o.z + o.d)
       const d = Math.hypot(dx, dz)
@@ -178,7 +188,7 @@ export function walk(camera, obstacles) {
 
   const pressed = (key) => Number(keys.has(key))
   const desired = new T.Vector2()
-  return (dt) => {
+  function update(dt) {
     const ax = pressed('ArrowRight') - pressed('ArrowLeft'),
       ay = pressed('ArrowDown') - pressed('ArrowUp')
     if (ax || ay) moveView(ax, ay, dt * 1.57)
@@ -203,14 +213,15 @@ export function walk(camera, obstacles) {
       stepSound()
     }
     bob = T.MathUtils.damp(bob, Math.min(1, distance / (dt + 0.0001)), 10, dt)
-    p.y = eyeHeight + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
+    p.y = navigation.eyeHeight + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.aspect = innerWidth / innerHeight
-    camera.fov = clamp(78 - 16 * (camera.aspect - 0.8), 61, 82)
+    camera.fov = navigation.fov(camera.aspect)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom ? 1.97 : 1, 18, dt)
     camera.updateProjectionMatrix()
-    const area = p.z < -4.54 ? 'Observation' : p.z < -0.22 ? 'Telemetry' : 'Operations'
+    const area = navigation.area(p.z)
     if ($('bay').textContent !== area) $('bay').textContent = area
     return torch ? 12 : 0
   }
+  return { enter, update }
 }

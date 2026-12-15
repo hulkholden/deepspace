@@ -4,6 +4,7 @@ import surfaceFrag from './glsl/surface.frag?raw'
 import lightFrag from './glsl/light.frag?raw'
 import volumeFrag from './glsl/volume.frag?raw'
 import finalFrag from './glsl/final.frag?raw'
+import { instruments } from './instruments.js'
 import { batch } from './geometry.js'
 
 const uniform = (value) => ({ value })
@@ -115,22 +116,10 @@ function trenchTable(bays) {
   return table
 }
 
-export function createPipeline(renderer, { root, lamps, trenchLights }, textures) {
-  const material = new T.ShaderMaterial({
-    glslVersion: T.GLSL3,
-    vertexShader: surfaceVert,
-    fragmentShader: surfaceFrag,
-    uniforms: {
-      alloy: uniform(textures.alloy),
-      decals: uniform(textures.decals),
-      markings: uniform(textures.markings),
-      displays: uniform(textures.displays),
-      time: uniform(0),
-      reflected: uniform(false),
-    },
-  })
-  const scene = new T.Scene()
-  scene.add(batch(root, material))
+// Both decks draw through one set of full-resolution targets and one bloom
+// chain. Only static geometry, shadow maps and the reflection probe are local.
+export function createPipeline(renderer, textures) {
+  let revision = 0
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -141,79 +130,11 @@ export function createPipeline(renderer, { root, lamps, trenchLights }, textures
   }
 
   const g = buffers(),
-    small = buffers(256),
+    small = buffers(),
     hdr = target()
   const mip = { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true }
   const deck = target(1, 1, mip)
   const haze = target()
-  const probe = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false, ...mip })
-  const light = shader(
-    lightFrag,
-    {
-      ...shadowMaps(renderer, scene, lamps),
-      trench: uniform(trenchTable(trenchLights)),
-      haze: uniform(haze.texture),
-      paint: uniform(null),
-      surface: uniform(null),
-      lights: uniform(null),
-      depth: uniform(null),
-      reflection: uniform(null),
-      environment: uniform(null),
-      invVP: uniform(new T.Matrix4()),
-      time: material.uniforms.time,
-      eye: uniform(new T.Vector3()),
-      forward: uniform(new T.Vector3()),
-      viewport: uniform(new T.Vector2()),
-      mirror: uniform(false),
-      probe: uniform(false),
-      lamp: uniform(0),
-      lens: uniform(1),
-    },
-    { COUNT: lamps.length },
-  )
-  // The beams share the light pass's camera, depth and shadow atlas. Only
-  // fixtures with suspended dust in their cone need volumetric integration.
-  const beams = lamps.flatMap(({ scatter }, i) => (scatter ? [new T.Vector2(i, scatter)] : []))
-  const volume = shader(
-    volumeFrag,
-    { ...light.uniforms, beams: uniform(beams) },
-    {
-      COUNT: lamps.length,
-      BEAMS: beams.length,
-    },
-  )
-  function view(camera, buffer, out, face = 0) {
-    material.uniforms.reflected.value = out === deck
-    renderer.setRenderTarget(buffer)
-    renderer.render(scene, camera)
-    const u = light.uniforms
-    u.invVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
-    u.eye.value.setFromMatrixPosition(camera.matrixWorld)
-    camera.getWorldDirection(u.forward.value)
-    u.paint.value = buffer.textures[0]
-    u.surface.value = buffer.textures[1]
-    u.lights.value = buffer.textures[2]
-    u.depth.value = buffer.depthTexture
-    u.viewport.value.set(buffer.width, buffer.height)
-    u.lens.value = camera.projectionMatrix.elements[5] * 0.5
-    u.mirror.value = out === deck
-    u.probe.value = out === probe
-    u.reflection.value = out === hdr ? deck.texture : null
-    if (out === hdr) pass(volume, haze)
-    pass(light, out, face)
-  }
-  const cube = new T.CubeCamera(0.045, 30, probe)
-  cube.position.set(0, 1.63, 2.45)
-  cube.coordinateSystem = renderer.coordinateSystem
-  cube.updateCoordinateSystem()
-  cube.updateMatrixWorld(true)
-  for (let i = 0; i < 6; i++) {
-    probe.texture.generateMipmaps = i === 5
-    view(cube.children[i], small, probe, i)
-  }
-  light.uniforms.environment.value = probe.texture
-
-  const mirror = new T.PerspectiveCamera()
   const levels = Array.from({ length: 5 }, () => target())
   const blur = shader(downsample, {
     src: uniform(null),
@@ -230,12 +151,8 @@ export function createPipeline(renderer, { root, lamps, trenchLights }, textures
   levels.forEach((level, i) => {
     finish.uniforms['glow' + i] = uniform(level.texture)
   })
-  const lastPosition = new T.Vector3()
-  const lastRotation = new T.Quaternion()
-  let lastZoom = 0
-  let lastFrame = -1
   function resize() {
-    lastFrame = -1
+    revision++
     const budget = matchMedia('(pointer: coarse)').matches ? 1150000 : 2900000
     const ratio = Math.min(devicePixelRatio * 1.16, 1.75, Math.sqrt(budget / (innerWidth * innerHeight)))
     const w = Math.round(innerWidth * ratio),
@@ -250,28 +167,7 @@ export function createPipeline(renderer, { root, lamps, trenchLights }, textures
   }
   resize()
   window.addEventListener('resize', resize)
-  return (camera, t, lamp) => {
-    // Still views only need to follow the instruments and indicator animation.
-    if (
-      t - lastFrame < 1 / 30 - 0.001 &&
-      lastPosition.distanceToSquared(camera.position) < 1e-10 &&
-      lastRotation.equals(camera.quaternion) &&
-      Math.abs(lastZoom - camera.zoom) < 1e-5 &&
-      light.uniforms.lamp.value === lamp
-    )
-      return
-    lastPosition.copy(camera.position)
-    lastRotation.copy(camera.quaternion)
-    lastZoom = camera.zoom
-    lastFrame = t
-    material.uniforms.time.value = t
-    light.uniforms.lamp.value = lamp
-    mirror.copy(camera)
-    mirror.layers.set(1)
-    mirror.position.y *= -1
-    mirror.rotation.set(-camera.rotation.x, camera.rotation.y, 0, 'YXZ')
-    if (camera.rotation.x < (camera.fov * Math.PI) / 360 + 0.07) view(mirror, small, deck)
-    view(camera, g, hdr)
+  function composite(camera, t) {
     let input = hdr
     for (const level of levels) {
       blur.uniforms.prefilter.value = input === hdr
@@ -284,5 +180,128 @@ export function createPipeline(renderer, { root, lamps, trenchLights }, textures
     finish.uniforms.focus.value = 1 / camera.zoom
     finish.uniforms.clip.value.set(camera.near, camera.far)
     pass(finish, null)
+  }
+
+  return function prepare({ root, lamps, trenchLights, gallery = false }) {
+    const screens = instruments(gallery)
+    const defines = gallery ? { GALLERY: 1 } : {}
+    const material = new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
+      defines,
+      vertexShader: surfaceVert,
+      fragmentShader: surfaceFrag,
+      uniforms: {
+        alloy: uniform(textures.alloy),
+        decals: uniform(textures.decals),
+        markings: uniform(textures.markings),
+        displays: uniform(screens.displays),
+        time: uniform(0),
+        reflected: uniform(false),
+      },
+    })
+    const scene = new T.Scene()
+    scene.add(batch(root, material))
+    const probe = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false, ...mip })
+    const light = shader(
+      lightFrag,
+      {
+        ...shadowMaps(renderer, scene, lamps),
+        trench: uniform(trenchLights ? trenchTable(trenchLights) : null),
+        haze: uniform(haze.texture),
+        paint: uniform(null),
+        surface: uniform(null),
+        lights: uniform(null),
+        depth: uniform(null),
+        reflection: uniform(null),
+        environment: uniform(null),
+        invVP: uniform(new T.Matrix4()),
+        time: material.uniforms.time,
+        eye: uniform(new T.Vector3()),
+        forward: uniform(new T.Vector3()),
+        viewport: uniform(new T.Vector2()),
+        mirror: uniform(false),
+        probe: uniform(false),
+        lamp: uniform(0),
+        lens: uniform(1),
+      },
+      { ...defines, COUNT: lamps.length },
+    )
+    // The beams share the light pass's camera, depth and shadow atlas. Only
+    // fixtures with suspended dust in their cone need volumetric integration.
+    const beams = lamps.flatMap(({ scatter }, i) => (scatter ? [new T.Vector2(i, scatter)] : []))
+    const volume = shader(
+      volumeFrag,
+      { ...light.uniforms, beams: uniform(beams) },
+      {
+        COUNT: lamps.length,
+        BEAMS: beams.length,
+      },
+    )
+    function view(camera, buffer, out, face = 0) {
+      material.uniforms.reflected.value = out === deck
+      renderer.setRenderTarget(buffer)
+      renderer.render(scene, camera)
+      const u = light.uniforms
+      u.invVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
+      u.eye.value.setFromMatrixPosition(camera.matrixWorld)
+      camera.getWorldDirection(u.forward.value)
+      u.paint.value = buffer.textures[0]
+      u.surface.value = buffer.textures[1]
+      u.lights.value = buffer.textures[2]
+      u.depth.value = buffer.depthTexture
+      u.viewport.value.set(buffer.width, buffer.height)
+      u.lens.value = camera.projectionMatrix.elements[5] * 0.5
+      u.mirror.value = out === deck
+      u.probe.value = out === probe
+      u.reflection.value = out === hdr ? deck.texture : null
+      if (out === hdr) pass(volume, haze)
+      pass(light, out, face)
+    }
+    const cubeBuffer = buffers(256)
+    const cube = new T.CubeCamera(0.045, 30, probe)
+    cube.position.set(0, 1.63, 2.45)
+    cube.coordinateSystem = renderer.coordinateSystem
+    cube.updateCoordinateSystem()
+    cube.updateMatrixWorld(true)
+    for (let i = 0; i < 6; i++) {
+      probe.texture.generateMipmaps = i === 5
+      view(cube.children[i], cubeBuffer, probe, i)
+    }
+    cubeBuffer.dispose()
+    light.uniforms.environment.value = probe.texture
+
+    const mirror = new T.PerspectiveCamera()
+    const lastPosition = new T.Vector3()
+    const lastRotation = new T.Quaternion()
+    let lastZoom = 0
+    let lastFrame = -1,
+      lastRevision = -1
+    return (camera, t, lamp) => {
+      // Still views only need to follow the instruments and indicator animation.
+      if (
+        lastRevision === revision &&
+        t - lastFrame < 1 / 30 - 0.001 &&
+        lastPosition.distanceToSquared(camera.position) < 1e-10 &&
+        lastRotation.equals(camera.quaternion) &&
+        Math.abs(lastZoom - camera.zoom) < 1e-5 &&
+        light.uniforms.lamp.value === lamp
+      )
+        return
+      lastPosition.copy(camera.position)
+      lastRotation.copy(camera.quaternion)
+      lastZoom = camera.zoom
+      lastRevision = revision
+      lastFrame = t
+      screens.update(t)
+      material.uniforms.time.value = t
+      light.uniforms.lamp.value = lamp
+      mirror.copy(camera)
+      mirror.layers.set(1)
+      mirror.position.y *= -1
+      mirror.rotation.set(-camera.rotation.x, camera.rotation.y, 0, 'YXZ')
+      if (camera.rotation.x < (camera.fov * Math.PI) / 360 + 0.07) view(mirror, small, deck)
+      view(camera, g, hdr)
+      composite(camera, t)
+    }
   }
 }

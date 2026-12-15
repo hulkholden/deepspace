@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { world } from './world.js'
 import { group, box, panel, cyl, bolt, hose, halfPi, sides, m } from './geometry.js'
 import { deck, cabinet, workstation, serviceBench } from './hull.js'
 import { ceiling, umbilicals } from './overhead.js'
@@ -7,30 +7,7 @@ import { screen, label } from './instruments.js'
 import { mark, keyLegends } from './markings.js'
 
 export async function buildScene() {
-  const loader = new GLTFLoader()
-  const models = {}
-  await Promise.all(
-    ['bulkhead', 'case', 'chair', 'console'].map(async (name) => {
-      const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'models/' + name + '.glb')
-      models[name] = gltf.scene
-    }),
-  )
-  const root = new T.Group(),
-    lamps = [],
-    obstacles = []
-  function light(pos, color, intensity, range, aim = null, fov = 120, radius = 0.105, scatter = 0) {
-    const rgb = new T.Color(color).multiplyScalar(intensity).toArray()
-    lamps.push({ pos, rgb, range, aim, fov, radius, scatter })
-  }
-  function block(x, z, w, d) {
-    obstacles.push({ x, z, w: w / 2, d: d / 2 })
-  }
-  function add(p, name, x, y, z, yaw = 0) {
-    const obj = group(p, x, y, z, yaw)
-    obj.add(models[name].clone())
-    return obj
-  }
-
+  const { root, lamps, obstacles, light, block, add } = await world(['bulkhead', 'case', 'chair', 'console'])
   const trenchLights = []
   deck(root, trenchLights)
   ceiling(root, light)
@@ -211,7 +188,16 @@ export async function buildScene() {
   light([1.08, 1.98, -3.06], 0x7bd5ff, 3.16, 2.73)
   light([-0.46, 0.85, 6.01], 0xff450f, 2.67, 3.56)
   lamps.sort((a, b) => Number(!!b.aim) - Number(!!a.aim))
-  return { root, lamps, obstacles, trenchLights }
+  const navigation = {
+    obstacles,
+    nearZ: -7.314,
+    farZ: 6.155,
+    eyeHeight: 1.385,
+    start: (aspect) => ({ x: -0.72, z: 5.67, yaw: aspect < 0.81 ? -0.129 : -0.214, pitch: -0.008 }),
+    fov: (aspect) => T.MathUtils.clamp(78 - 16 * (aspect - 0.8), 61, 82),
+    area: (z) => (z < -4.54 ? 'Observation' : z < -0.22 ? 'Telemetry' : 'Operations'),
+  }
+  return { root, lamps, navigation, trenchLights }
 }
 
 function stationPipes(p) {

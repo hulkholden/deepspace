@@ -16,6 +16,46 @@ float noise(vec2 p){
   f=f*f*(3.-2.*f);
   return mix(mix(hash(v),hash(v+vec2(1,0)),f.x),mix(hash(v+vec2(0,1)),hash(v+1.),f.x),f.y);
 }
+#ifdef GALLERY
+// Project both the roof and side glass into the same distant star field.
+// Sample the brightest stars separately to preserve their coloured haloes.
+vec3 stars(vec2 p,float density,float size){
+  vec2 tile=p*density;
+  vec2 id=floor(tile);
+  float seed=hash(id);
+  vec2 offset=vec2(hash(id+21.),hash(id-17.))-.5;
+  vec2 q=fract(tile)-.5-offset*.68;
+  float r2=dot(q,q);
+  float width=max(size,density*min(fwidth(p.x),.003)*.22);
+  float core=exp(-r2/(width*width))*size*size/(width*width);
+  float halo=exp(-r2*39.)*.043;
+  vec3 tint=mix(vec3(.27,.56,1.),vec3(1.,.58,.38),pow(hash(id+9.),4.));
+  return (core+halo)*tint*pow(seed,7.);
+}
+vec3 galaxy(vec3 d){
+  // Keep the longitude discontinuity outside the window. An equidistant
+  // projection on the ceiling keeps the stars round at grazing angles.
+  vec2 p;
+  if(abs(N.y)>.5) {
+    p=d.xz*(acos(clamp(d.y,0.,1.))/max(.0001,length(d.xz)))+vec2(3.1,1.3);
+  } else {
+    float longitude=N.x<0. ? atan(-d.z,d.x)+3.141593 : atan(d.z,-d.x);
+    p=vec2(longitude,asin(clamp(d.y,-1.,1.)));
+  }
+  vec2 q=p*3.6;
+  float dust=0.,a=.53;
+  for(int i=0;i<7;i++){
+    dust+=a*noise(q);
+    q=mat2(1.72,-1.11,1.11,1.72)*q;
+    a*=.54;
+  }
+  float band=exp(-abs(p.y+.37*sin(p.x*1.4)+.19+.66*(dust-.5))*4.);
+  float mist=pow(dust,5.)*(.38+2.7*band);
+  vec3 sky=vec3(.003,.005,.019)+mist*mix(vec3(.23,.11,.48),vec3(.022,.35,.92),noise(p*8.));
+  sky+=stars(p,211.,.089)*(1.5+band)+stars(p,94.,.076)*4.1+stars(p,40.,.046)*4.9;
+  return sky;
+}
+#else
 vec3 orbit(vec3 d) {
   vec2 p=d.xy;
   float dist=length(p-vec2(.29,-1.689))-1.58;
@@ -32,6 +72,7 @@ vec3 orbit(vec3 d) {
   col+=vec3(1.,.55,.25)*.002/(.002+length(p-vec2(-.16,-.12)));
   return col;
 }
+#endif
 void main() {
   if(reflected && P.y < .025) discard;
   vec2 tex=local.xy;
@@ -66,6 +107,15 @@ void main() {
     float lines=cos(ridge*65.)*(1.-smoothstep(.0003,.0009,max(footprint.x,footprint.y)));
     printOil=smoothstep(.52,.72,seed)*(1.-smoothstep(.58,1.,ellipse))*(.63+.28*lines)*dirt.a*2.;
   }
+#ifdef GALLERY
+  // Clear-coated panels and brushed alloy keep a much finer grain than
+  // Deck 07's chipped enamel. The floor carries faint polishing tracks.
+  float brush=texture(alloy,plane*vec2(3.3,.36)).b-.5;
+  color*=1.+(dirt.b-.5)*.38+brush*metal*.29;
+  rough+=(dirt.a-.5)*mix(.13,.22,floorMask)+.09*brush;
+  bump*=mix(.29,.16,floorMask);
+  printOil*=.45;
+#else
   if (k==0 && base.a==0.) {
     vec3 extent=abs(local*2.-1.);
     // Second largest axis approaches one along the edges of a painted part.
@@ -91,6 +141,7 @@ void main() {
   }
   color*=max(.12,1.+(dirt.b-.5)*mix(1.55,2.9,floorMask));
   rough+=mix(.34,.55,floorMask)*(dirt.a-.5);
+#endif
   if(k==2){
     float pitch=.016;
     vec2 st=(abs(n.y)>.65?P.xz:abs(n.z)>.65?P.xy:P.zy)/pitch;
@@ -109,6 +160,9 @@ void main() {
     float wave=fract(tex.y*4.-time*.115-gain);
     float refresh=1.+.012*sin(time*42.+gain*127.);
     glow=rgb*rgb*gain*refresh*(1.65*scan+.21*exp(-wave*38.));
+#ifdef GALLERY
+    glow=mix(glow,vec3(.33,.78,1.4)*max(glow.r,max(glow.g,glow.b)),.62)*.91;
+#endif
     color=vec3(.004,.008,.012)+.006*printOil;
     rough+=.09*(dirt.a-.5);
     bump*=.12;
@@ -119,7 +173,13 @@ void main() {
     if(k==6) glow=.012*color;
   } else if(k==5) {
     color=vec3(.0);
+#ifdef GALLERY
+    glow=galaxy(normalize(P-cameraPosition));
+    rough=.16;
+    bump*=.07;
+#else
     glow=orbit(normalize(P-cameraPosition));
+#endif
     metal=0.;
   }
   rough+=.17*printOil;

@@ -119,6 +119,16 @@ void main(){
     vec3 d=center[i].xyz-p;
     float d2=dot(d,d);
     float r2=center[i].w;
+#ifdef GALLERY
+    // High-output fixtures remain visible in the polished deck well
+    // beyond their diffuse cutoff. Evaluate the specular lobe alone.
+    if(e.a>.8 && power[i].a>0. && d2>1. && d2<324. && r2>3.){
+      float len=sqrt(d2);
+      float weight=smoothstep(1.,5.,len)*(1.-smoothstep(12.,18.,len));
+      weight*=mix(.28,1.34,smoothstep(.15,.92,power[i].r-power[i].b));
+      lit+=brdf(d/len,V,N,nv,vec3(0.),f0,rough,power[i].a/len)*power[i].rgb*weight/d2;
+    }
+#endif
     if(d2>r2 || dot(N,d)<0.) continue;
     float len=sqrt(d2);
     vec3 L=d/len;
@@ -128,10 +138,12 @@ void main(){
     if(power[i].r>power[i].b*1.5) energy*=.96+.105*sin(time*2.3+float(i));
     if(energy>0.) lit+=brdf(L,V,N,nv,diffuse,f0,rough,abs(power[i].a)/(len+.32))*power[i].rgb*energy;
   }
+#ifndef GALLERY
   if(p.y<.016 && abs(p.x)<.54){
     lit*=mix(.15,1.,smoothstep(-.06,.007,p.y));
     lit+=wellLight(p,N,V,nv,diffuse,f0,rough);
   }
+#endif
   if(lamp>.0 && !probe){
     vec3 l=eye-p;
     if(mirror) l.y-=2.*eye.y;
@@ -144,6 +156,11 @@ void main(){
   vec3 R=reflect(-V,N);
   vec3 F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   vec3 ambient=vec3(.125,.153,.197)*(.85+.20*N.y);
+#ifdef GALLERY
+  // Warm bounce from the pressure door, indigo from the window bay.
+  float aft=smoothstep(4.,11.,-p.z);
+  ambient=mix(vec3(.058,.073,.145),vec3(.206,.076,.102),aft)*(.94+.24*N.y);
+#endif
   vec3 refl=ambient*.47;
   if(!probe) {
     // Parallax-correct a reflection probe to the nearest bay.
@@ -152,19 +169,38 @@ void main(){
     refl=min(vec3(1.72),textureLod(environment,rv,rough*6.7+.45).rgb*.81);
     if(!mirror && e.a>.1){
       vec2 coord=vec2(vUv.x,1.-vUv.y)+N.xz*vec2(.18,.4);
+#ifdef GALLERY
+      // Elongate the soft footprint of the clear coat at grazing angles.
+      float lod=rough*8.2+.12;
+      vec2 dy=vec2(0.,rough*rough*(1.-nv)*.24);
+      vec3 planar=textureLod(reflection,coord,lod).rgb*.4;
+      planar+=textureLod(reflection,coord+dy,lod+.3).rgb*.3;
+      planar+=textureLod(reflection,coord-dy,lod+.3).rgb*.3;
+      refl=mix(refl,planar*1.04,e.a);
+#else
       vec3 planar=textureLod(reflection,coord,max(0.,rough*7.2-.78)).rgb;
       refl=mix(refl,planar*1.53,e.a);
+#endif
     }
   }
   if(e.a>.021 && e.a<.09) {
     // Keep the dark glass readable head-on. An oblique view picks up
     // glints from the overheads and the equipment across the passage.
+#ifdef GALLERY
+    lit=min(lit*.09,vec3(.052));
+    refl*=.6;
+#else
     lit=min(lit*.275,vec3(.23));
+#endif
     refl*=mix(.58,.96,1.-nv);
   }
   vec3 col=(lit*mix(.18,1.,ao)+ao*(ambient*diffuse+refl*F))+e.rgb*e.rgb*16.;
   float mist=1.-exp(-dist*(.007+.00135*dist));
   vec3 air=mix(vec3(.054,.1,.154),vec3(.092,.076,.09),smoothstep(5.,8.,abs(p.z)));
+#ifdef GALLERY
+  mist=1.-exp(-dist*(.003+.00045*dist));
+  air=mix(vec3(.017,.042,.116),vec3(.205,.032,.052),aft);
+#endif
   col=mix(col,air,mist);
   if(!mirror && !probe) col+=fogLight(dist);
   gl_FragColor=vec4(min(col,vec3(24.)),1.);

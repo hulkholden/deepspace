@@ -187,7 +187,8 @@ export function batch(root, shader) {
         em.multiplyScalar(1 / (16 * light * light))
         color.setRGB(Math.sqrt(em.r), Math.sqrt(em.g), Math.sqrt(em.b))
       } else color.setRGB(r, green, b)
-      const indicator = mat === m.green || mat === m.signal || /console_led(Red|Gold|Mint)/.test(mat.name)
+      const indicator =
+        mat === m.green || mat === m.signal || /console_led(Red|Gold|Mint)|rack_(red|aqua)/.test(mat.name)
       const pulse = indicator && rand() < 0.53 ? 0.05 + 0.95 * rand() : 0
       const start = v
       for (let j = 0; j < pos.count; j++, v++) {
@@ -212,5 +213,7 @@ export function batch(root, shader) {
     world.add(mesh)
   }
   cache.clear()
+  // The next deck should have the same details whichever one loaded first.
+  state = 71309
   return world
 }

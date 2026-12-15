@@ -339,3 +339,20 @@ dd {
 button[hidden] {
   display: none;
 }
+#decks {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+#decks button {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 9px;
+  font-size: 14px;
+}
+#decks [aria-pressed='true'] {
+  border-color: var(--blue);
+  background: #1e3848;
+  color: var(--blue);
+}

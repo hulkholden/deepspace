@@ -53,6 +53,14 @@ const panels = {
   standby: [1280, 768, 256, 256, repeater, beacon],
 }
 
+// The gallery's flat panels use a wider atlas with four extra programs.
+const telemetry = {
+  levels: [1536, 0, 224, 448, coolant, flow],
+  seal: [1760, 0, 224, 448, isolation, monitorSeal],
+  pump: [1536, 448, 432, 360, circulator, turbine],
+  hatch: [1536, 808, 512, 160, door, status],
+}
+
 // Relative emission travels in the same
 // packed attribute as the LEDs, so each bay can still be batched.
 const gain = {
@@ -66,7 +74,22 @@ const gain = {
   env: 0.88,
   ring: 0.96,
   standby: 1.18,
+  levels: 1.26,
+  seal: 0.97,
+  pump: 0.86,
+  hatch: 1.06,
 }
+export function galleryScreen(p, name, x, y, z, w, h) {
+  const [a, b, width, height] = panels[name] ?? telemetry[name]
+  const material = { ...m.screen, glow: gain[name], roughness: 0.16 }
+  return plane(p, material, x, y, z, w, h, [
+    (a + 2) / 2048,
+    (b + 2) / 1024,
+    (width - 4) / 2048,
+    (height - 4) / 1024,
+  ])
+}
+
 export function screen(p, name, x, y, z, w, h) {
   const [a, b, width, height] = panels[name]
   const crt = name === 'aux' || name === 'standby'
@@ -104,14 +127,14 @@ export function screen(p, name, x, y, z, w, h) {
   return display
 }
 
-export function instruments() {
+export function instruments(gallery) {
   // Bake all the scales, star charts, bezels and type in a second canvas. Only
   // the live cursors, signal traces and changing values have to be drawn again.
-  const [c, displays] = canvas(1536, 1024)
+  const [c, displays] = canvas(gallery ? 2048 : 1536, 1024)
   const plate = document.createElement('canvas')
   plate.width = c.canvas.width
   plate.height = c.canvas.height
-  const tiles = Object.values(panels)
+  const tiles = Object.values(gallery ? { ...panels, ...telemetry } : panels)
   function paint(ctx, layer, t) {
     for (const [x, y, w, h, draw, animate] of tiles) {
       ctx.save()
@@ -1100,6 +1123,78 @@ function beacon(c, t) {
   ring(c, '#f6ff7999', 124, 74, 14 + 11 * phase, 2)
   rect(c, gold, 38, 159, 29, 7)
   rect(c, aqua, 78, 176, 87 * phase, 4)
+}
+
+function coolant(c, w, h) {
+  glass(c, w, h, '#196486', '#051628')
+  text(c, 16, 32, 'COOLANT / 03', pale, 23)
+  for (let i = 0; i < 4; i++) {
+    const x = 21 + i * 48
+    outline(c, aqua, x, 68, 37, 188, 2)
+    text(c, x + 4, 280, '0' + (i + 1), aqua, 19)
+  }
+  text(c, 21, 325, 'FLOW     kg/s', pale, 17)
+  line(c, aqua, 14, 300, 211, 300, 2)
+}
+function flow(c, t) {
+  for (let i = 0; i < 4; i++) {
+    const n = 19 + 4 * Math.cos(t + i * 4) + Math.sin(2.7 * t + i)
+    for (let j = 0; j < 25; j++)
+      rect(c, j < n ? (j > 21 ? pale : aqua) : '#184468', 25 + i * 48, 247 - 7 * j, 29, 4)
+  }
+  text(c, 18, 379, (14 + 0.27 * Math.sin(t)).toFixed(3), pale, 49)
+  for (let i = 0; i < 66; i++) rect(c, aqua, 14 + i * 3, 410 + 8 * Math.sin(t * 4 - i * 0.25), 3, 3)
+}
+function isolation(c, w, h) {
+  glass(c, w, h, '#0e4875', '#061b2b')
+  text(c, 18, 32, 'ISOLATION', pale, 24)
+  for (let i = 0; i < 3; i++) {
+    const y = 107 + i * 109
+    meter(c, aqua, 60, y, 39, 40, 5, 2)
+    ring(c, muted, 60, y, 30, 2)
+    text(c, 116, y - 4, ['PORT', 'STBD', 'AFT'][i], aqua, 18)
+    line(c, muted, 12, y + 49, 212, y + 49)
+  }
+  rect(c, aqua, 15, 388, 194, 41)
+  text(c, 34, 416, 'SEALED', dark, 26)
+}
+function monitorSeal(c, t) {
+  for (let i = 0; i < 3; i++) {
+    const y = 107 + i * 109
+    const kPa = 101.3 + 0.12 * Math.sin(t * 0.9 + i)
+    ring(c, pale, 60, y, 28, 7, -2.45, 1.6 + (kPa - 101.3) * 3)
+    text(c, 110, y + 27, kPa.toFixed(2), pale, 23)
+  }
+}
+function circulator(c, w, h) {
+  glass(c, w, h, '#102f48', '#040810', 20)
+  text(c, 22, 36, 'CIRCULATION   /   PRIMARY', warm, 23)
+  meter(c, pale, 158, 195, 127, 96, 9, 2)
+  ring(c, aqua, 158, 195, 104, 2)
+  ring(c, muted, 158, 195, 58, 2)
+  for (let i = 0; i < 11; i++) {
+    text(c, 308, 83 + i * 23, 'V' + String(i + 1).padStart(2, '0'), pale, 14)
+    rect(c, muted, 343, 73 + i * 23, 68, 10)
+  }
+  text(c, 308, 338, 'R / MIN', warm, 17)
+}
+function turbine(c, t) {
+  for (let i = 0; i < 11; i++) {
+    const a = t * 0.44 + (i * tau) / 11
+    ring(c, i % 3 ? aqua : warm, 158, 195, 81, 31, a, a + 0.31)
+    rect(c, i % 3 ? aqua : warm, 343, 73 + i * 23, 42 + 22 * Math.sin(t * 1.7 + i), 10)
+  }
+  text(c, 114, 207, String(Math.floor(1490 + 12 * Math.sin(t))), pale, 36)
+}
+function door(c, w, h) {
+  glass(c, w, h, '#65c1ff', '#234993', 16)
+  text(c, 24, 52, '03   /   TRANSFER', pale, 36)
+  text(c, 24, 121, 'INTERLOCK', pale, 63)
+  meter(c, pale, 427, 80, 61, 48, 8, 3)
+}
+function status(c, t) {
+  ring(c, pale, 427, 80, 44, 7, t, t + 4.7)
+  text(c, 404, 94, '03', pale, 41)
 }
 
 const labels = [
