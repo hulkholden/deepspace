@@ -127,53 +127,76 @@ export function bolt(p, x, y, z, r = 0.016) {
 
 // Flatten the static scene into indexed batches, retaining the individual PBR
 // finishes as vertex data. Split by bay so that frustum culling stays useful.
-export function batch(root, shader) {
+export function batch(root, getMaterial) {
   root.updateMatrixWorld(true)
   const chunks = new Map()
+  const tmpBox = new T.Box3(),
+    tmpSize = new T.Vector3()
   root.traverse((o) => {
     if (!o.isMesh) return
     const { geometry: g, material: mat } = o
     const pos = g.attributes.position
     const z = Math.round(o.matrixWorld.elements[14] / 2)
-    const key = z + ':' + (mat.kind || 0) + (o.userData.deck ? ':deck' : '')
-    if (!chunks.has(key)) chunks.set(key, { parts: [], nv: 0, ni: 0 })
+    const kind = mat.kind || 0
+    const deck = !!o.userData.deck
+    // Tiny non-emissive hardware (bolts, keycaps, switches) and decals are
+    // sub-pixel in the mip-blurred floor reflection; keep them on layer 0 only.
+    let reflect = !deck && kind !== 4 && kind !== 6
+    if (reflect && kind === 0 && !mat.glow && !(mat.emissive && mat.emissiveIntensity > 0)) {
+      if (!g.boundingBox) g.computeBoundingBox()
+      tmpBox.copy(g.boundingBox).applyMatrix4(o.matrixWorld).getSize(tmpSize)
+      if (Math.max(tmpSize.x, tmpSize.y, tmpSize.z) < 0.18) reflect = false
+    }
+    const key = z + ':' + kind + (deck ? ':d' : reflect ? ':r' : ':m')
+    if (!chunks.has(key)) chunks.set(key, { parts: [], nv: 0, ni: 0, kind, deck, reflect })
     const b = chunks.get(key)
     b.parts.push(o)
     b.nv += pos.count
     b.ni += g.index?.count ?? pos.count
   })
   const world = new T.Group()
-  for (const { parts, nv, ni } of chunks.values()) {
+  const pt = new T.Vector3(),
+    size = new T.Vector3(),
+    nmat = new T.Matrix3(),
+    color = new T.Color(),
+    em = new T.Color()
+  for (const { parts, nv, ni, kind, deck, reflect } of chunks.values()) {
     const geo = new T.BufferGeometry()
-    function attribute(key, stride, format = Float32Array) {
-      const a = new T.BufferAttribute(new format(nv * stride), stride, format !== Float32Array)
-      geo.setAttribute(key, a)
-      return a
-    }
-    const position = attribute('position', 3),
-      normal = attribute('normal', 3),
-      detail = attribute('detail', 3, Uint16Array)
-    const paint = attribute('paint', 4, Uint8Array),
-      surface = attribute('surface', 4, Uint8Array)
+    const posArr = new Float32Array(nv * 3)
+    const normArr = new Float32Array(nv * 3)
+    const detailArr = new Uint16Array(nv * 3)
+    const paintArr = new Uint8Array(nv * 4)
+    const surfArr = new Uint8Array(nv * 4)
     const idx = nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni)
-    const pt = new T.Vector3(),
-      local = new T.Vector3(),
-      size = new T.Vector3(),
-      nmat = new T.Matrix3(),
-      color = new T.Color(),
-      em = new T.Color()
+    let minX = Infinity,
+      minY = Infinity,
+      minZ = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity,
+      maxZ = -Infinity
     let v = 0,
       k = 0
     for (const { geometry: g, material: mat, matrixWorld: matrix } of parts) {
       nmat.getNormalMatrix(matrix)
       const { position: pos, normal: n, uv: tc } = g.attributes
-      const kind = mat.kind || 0
+      const mKind = mat.kind || 0
       // Normalized part coordinates survive the batch. They let the paint
       // shader wear the exposed lips of each casing individually.
-      if (!kind) {
+      let bx = 0,
+        by = 0,
+        bz = 0,
+        sx = 1,
+        sy = 1,
+        sz = 1
+      if (!mKind) {
         if (!g.boundingBox) g.computeBoundingBox()
         g.boundingBox.getSize(size)
-        size.set(1 / (size.x || 1), 1 / (size.y || 1), 1 / (size.z || 1))
+        bx = g.boundingBox.min.x
+        by = g.boundingBox.min.y
+        bz = g.boundingBox.min.z
+        sx = 65535 / (size.x || 1)
+        sy = 65535 / (size.y || 1)
+        sz = 65535 / (size.z || 1)
       }
       color.copy(mat.color)
       if (mat.emissive) em.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity)
@@ -190,26 +213,98 @@ export function batch(root, shader) {
       const indicator =
         mat === m.green || mat === m.signal || /console_led(Red|Gold|Mint)|rack_(red|aqua)/.test(mat.name)
       const pulse = indicator && rand() < 0.53 ? 0.05 + 0.95 * rand() : 0
+      const p0 = Math.round(Math.min(1, Math.max(0, color.r)) * 255)
+      const p1 = Math.round(Math.min(1, Math.max(0, color.g)) * 255)
+      const p2 = Math.round(Math.min(1, Math.max(0, color.b)) * 255)
+      const p3 = Math.round(Math.min(1, Math.max(0, light)) * 255)
+      const s0 = Math.round(Math.min(1, Math.max(0, mat.metalness)) * 255)
+      const s1 = Math.round(Math.min(1, Math.max(0, mat.roughness)) * 255)
+      const s2 = mKind
+      const s3 = Math.round(Math.min(1, Math.max(0, pulse)) * 255)
+      const me = matrix.elements
+      const m0 = me[0],
+        m1 = me[1],
+        m2 = me[2],
+        m4 = me[4],
+        m5 = me[5],
+        m6 = me[6],
+        m8 = me[8],
+        m9 = me[9],
+        m10 = me[10],
+        m12 = me[12],
+        m13 = me[13],
+        m14 = me[14]
       const start = v
-      for (let j = 0; j < pos.count; j++, v++) {
-        pt.fromBufferAttribute(pos, j).applyMatrix4(matrix)
-        position.setXYZ(v, pt.x, pt.y, pt.z)
+      const count = pos.count
+      for (let j = 0; j < count; j++, v++) {
+        const lx = pos.getX(j),
+          ly = pos.getY(j),
+          lz = pos.getZ(j)
+        const wx = m0 * lx + m4 * ly + m8 * lz + m12
+        const wy = m1 * lx + m5 * ly + m9 * lz + m13
+        const wz = m2 * lx + m6 * ly + m10 * lz + m14
+        const v3 = v * 3
+        posArr[v3] = wx
+        posArr[v3 + 1] = wy
+        posArr[v3 + 2] = wz
+        if (wx < minX) minX = wx
+        if (wx > maxX) maxX = wx
+        if (wy < minY) minY = wy
+        if (wy > maxY) maxY = wy
+        if (wz < minZ) minZ = wz
+        if (wz > maxZ) maxZ = wz
         pt.fromBufferAttribute(n, j).applyNormalMatrix(nmat)
-        normal.setXYZ(v, pt.x, pt.y, pt.z)
-        if (!kind) {
-          local.fromBufferAttribute(pos, j).sub(g.boundingBox.min).multiply(size)
-          detail.setXYZ(v, local.x, local.y, local.z)
-        } else if (tc) detail.setXY(v, tc.getX(j), tc.getY(j))
-        paint.setXYZW(v, color.r, color.g, color.b, light)
-        surface.setXYZW(v, mat.metalness, mat.roughness, kind / 255, pulse)
+        normArr[v3] = pt.x
+        normArr[v3 + 1] = pt.y
+        normArr[v3 + 2] = pt.z
+        if (!mKind) {
+          detailArr[v3] = Math.round(Math.min(65535, Math.max(0, (lx - bx) * sx)))
+          detailArr[v3 + 1] = Math.round(Math.min(65535, Math.max(0, (ly - by) * sy)))
+          detailArr[v3 + 2] = Math.round(Math.min(65535, Math.max(0, (lz - bz) * sz)))
+        } else if (tc) {
+          detailArr[v3] = Math.round(Math.min(65535, Math.max(0, tc.getX(j) * 65535)))
+          detailArr[v3 + 1] = Math.round(Math.min(65535, Math.max(0, tc.getY(j) * 65535)))
+        }
+        const v4 = v * 4
+        paintArr[v4] = p0
+        paintArr[v4 + 1] = p1
+        paintArr[v4 + 2] = p2
+        paintArr[v4 + 3] = p3
+        surfArr[v4] = s0
+        surfArr[v4 + 1] = s1
+        surfArr[v4 + 2] = s2
+        surfArr[v4 + 3] = s3
       }
-      if (g.index) for (const j of g.index.array) idx[k++] = start + j
-      else for (let i = start; i < v; i++) idx[k++] = i
+      if (g.index) {
+        const srcIdx = g.index.array
+        for (let i = 0, len = srcIdx.length; i < len; i++) idx[k++] = start + srcIdx[i]
+      } else {
+        for (let i = start; i < v; i++) idx[k++] = i
+      }
     }
+    // Center each chunk around its world midpoint so Three.js front-to-back
+    // opaque sorting and frustum culling operate on true bay positions.
+    const cx = (minX + maxX) * 0.5,
+      cy = (minY + maxY) * 0.5,
+      cz = (minZ + maxZ) * 0.5
+    for (let i = 0, len = posArr.length; i < len; i += 3) {
+      posArr[i] -= cx
+      posArr[i + 1] -= cy
+      posArr[i + 2] -= cz
+    }
+    geo.setAttribute('position', new T.BufferAttribute(posArr, 3))
+    geo.setAttribute('normal', new T.BufferAttribute(normArr, 3))
+    geo.setAttribute('detail', new T.BufferAttribute(detailArr, 3, true))
+    geo.setAttribute('paint', new T.BufferAttribute(paintArr, 4, true))
+    geo.setAttribute('surface', new T.BufferAttribute(surfArr, 4, true))
     geo.setIndex(new T.BufferAttribute(idx, 1))
     geo.computeBoundingSphere()
-    const mesh = new T.Mesh(geo, shader)
-    if (!parts[0].userData.deck) mesh.layers.enable(1)
+    const mat = typeof getMaterial === 'function' ? getMaterial(kind) : getMaterial
+    const mesh = new T.Mesh(geo, mat)
+    mesh.position.set(cx, cy, cz)
+    mesh.renderOrder = kind === 0 ? 0 : kind === 3 || kind === 5 ? 1 : 2
+    mesh.userData = { kind, deck, reflect, minY }
+    if (reflect) mesh.layers.enable(1)
     world.add(mesh)
   }
   cache.clear()

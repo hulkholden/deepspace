@@ -13,7 +13,7 @@ const status = document.getElementById('status')
 const canvas = document.getElementById('view')
 
 async function start() {
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  const renderer = new T.WebGLRenderer({ canvas, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!renderer.extensions.has('EXT_color_buffer_float'))
     throw Error('Floating-point render targets unavailable')
   const alloy = new T.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'textures/alloy.png')

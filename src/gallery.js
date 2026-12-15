@@ -139,6 +139,7 @@ export async function buildGallery() {
   light([-1.503, 2.994, -2.466], 0xff6241, 2.185, 2.437)
   light([0, 1.904, -9.545], 0xff4623, 3.54, 4.29)
   light([-1.99, 1.723, -4.456], 0x296aff, 2.96, 2.693)
+  lamps.sort((a, b) => Number(!!b.aim) - Number(!!a.aim))
   const navigation = {
     obstacles,
     nearZ: -10.226,

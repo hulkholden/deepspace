@@ -188,6 +188,11 @@ export function walk(camera, selectDeck) {
 
   const pressed = (key) => Number(keys.has(key))
   const desired = new T.Vector2()
+  const bayEl = $('bay')
+  let lastArea = bayEl.textContent
+  let lastAspect = 0,
+    lastFov = 0,
+    lastZoom = 0
   function update(dt) {
     const ax = pressed('ArrowRight') - pressed('ArrowLeft'),
       ay = pressed('ArrowDown') - pressed('ArrowUp')
@@ -215,12 +220,19 @@ export function walk(camera, selectDeck) {
     bob = T.MathUtils.damp(bob, Math.min(1, distance / (dt + 0.0001)), 10, dt)
     p.y = navigation.eyeHeight + (reduced ? 0 : 0.016 * bob * Math.cos(step * 2))
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
-    camera.aspect = innerWidth / innerHeight
-    camera.fov = navigation.fov(camera.aspect)
-    camera.zoom = T.MathUtils.damp(camera.zoom, zoom ? 1.97 : 1, 18, dt)
-    camera.updateProjectionMatrix()
+    const aspect = innerWidth / innerHeight
+    const fov = navigation.fov(aspect)
+    const targetZoom = zoom ? 1.97 : 1
+    let nextZoom = T.MathUtils.damp(camera.zoom, targetZoom, 18, dt)
+    if (Math.abs(nextZoom - targetZoom) < 1e-5) nextZoom = targetZoom
+    if (aspect !== lastAspect || fov !== lastFov || nextZoom !== lastZoom) {
+      camera.aspect = lastAspect = aspect
+      camera.fov = lastFov = fov
+      camera.zoom = lastZoom = nextZoom
+      camera.updateProjectionMatrix()
+    }
     const area = navigation.area(p.z)
-    if ($('bay').textContent !== area) $('bay').textContent = area
+    if (lastArea !== area) bayEl.textContent = lastArea = area
     return torch ? 12 : 0
   }
   return { enter, update }

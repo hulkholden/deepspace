@@ -17,8 +17,9 @@ const aqua = '#68e7ff',
   red = '#ff452c'
 const tau = Math.PI * 2
 const text = (ctx, x, y, s, color = pale, size = 12) => {
-  ctx.fillStyle = color
-  ctx.font = 'bold ' + size + 'px "Courier New", monospace'
+  if (ctx._fill !== color) ctx.fillStyle = ctx._fill = color
+  const font = 'bold ' + size + 'px "Courier New", monospace'
+  if (ctx._font !== font) ctx.font = ctx._font = font
   ctx.fillText(s, x, y)
 }
 const line = (ctx, c, x, y, X, Y, width = 1) => {
@@ -30,7 +31,7 @@ const line = (ctx, c, x, y, X, Y, width = 1) => {
   ctx.stroke()
 }
 function rect(ctx, c, x, y, w, h) {
-  ctx.fillStyle = c
+  if (ctx._fill !== c) ctx.fillStyle = ctx._fill = c
   ctx.fillRect(x, y, w, h)
 }
 function ring(ctx, c, x, y, r, lw = 1, start = 0, end = tau) {
@@ -134,29 +135,50 @@ export function instruments(gallery) {
   const plate = document.createElement('canvas')
   plate.width = c.canvas.width
   plate.height = c.canvas.height
-  const tiles = Object.values(gallery ? { ...panels, ...telemetry } : panels)
-  function paint(ctx, layer, t) {
-    for (const [x, y, w, h, draw, animate] of tiles) {
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.beginPath()
-      ctx.rect(0, 0, w, h)
-      ctx.clip()
-      if (layer === 'fixed') {
-        draw(ctx, w, h)
-        faceplate(ctx, w, h, draw === oxygen || draw === repeater)
-      } else animate(ctx, t, w, h)
-      ctx.restore()
-    }
+  const tiles = Object.entries(gallery ? { ...panels, ...telemetry } : panels)
+  const plateCtx = plate.getContext('2d')
+  for (const [, [x, y, w, h, draw]] of tiles) {
+    plateCtx.save()
+    plateCtx.translate(x, y)
+    plateCtx.beginPath()
+    plateCtx.rect(0, 0, w, h)
+    plateCtx.clip()
+    plateCtx._fill = plateCtx._font = ''
+    draw(plateCtx, w, h)
+    faceplate(plateCtx, w, h, draw === oxygen || draw === repeater)
+    plateCtx.restore()
   }
-  paint(plate.getContext('2d'), 'fixed')
+  c.drawImage(plate, 0, 0)
   let last = -1
+  let lastBus = -1
+  let lastLogA = -1,
+    lastLogB = -1
   function update(t) {
     const frame = Math.floor(t * 15)
     if (last === frame) return
     last = frame
-    c.drawImage(plate, 0, 0)
-    paint(c, 'live', t)
+    const busTick = Math.floor(t * 5)
+    const logA = Math.floor(t * 0.8),
+      logB = Math.floor(t * 1.3)
+    for (const [name, [x, y, w, h, , animate]] of tiles) {
+      if (name === 'bus') {
+        if (busTick === lastBus) continue
+      } else if (name === 'log') {
+        if (logA === lastLogA && logB === lastLogB) continue
+      }
+      c.drawImage(plate, x, y, w, h, x, y, w, h)
+      c.save()
+      c.translate(x, y)
+      c.beginPath()
+      c.rect(0, 0, w, h)
+      c.clip()
+      c._fill = c._font = ''
+      animate(c, t, w, h)
+      c.restore()
+    }
+    lastBus = busTick
+    lastLogA = logA
+    lastLogB = logB
     displays.needsUpdate = true
   }
   update(0)
@@ -186,7 +208,7 @@ function path(c, color, points, width = 1) {
     c.lineWidth = width
     c.stroke()
   } else {
-    c.fillStyle = color
+    if (c._fill !== color) c.fillStyle = c._fill = color
     c.fill()
   }
 }
@@ -638,14 +660,24 @@ function receiver(c, w, h) {
 // Narrow harmonic bursts with separate carrier, noise and clipping envelopes.
 function signal(c, x, y, w, amp, color, t) {
   c.beginPath()
+  const step = 0.09 + w * 0.00014
+  const t19 = t * 1.9,
+    t07 = t * 0.7,
+    t11 = t * 1.1
   for (let i = 0; i <= w; i++) {
     const pos = i / w
-    const phase = i * (0.09 + w * 0.00014) + t * 1.9
-    const env = Math.sin(Math.PI * pos) ** 0.6 * (0.16 + 0.84 * Math.sin(phase * 0.23 + t * 0.7) ** 2)
+    const phase = i * step + t19
+    const sm = Math.sin(phase * 0.23 + t07)
+    const env = Math.sin(Math.PI * pos) ** 0.6 * (0.16 + 0.84 * sm * sm)
     const carrier = 0.62 * Math.sin(phase) + 0.26 * Math.cos(phase * 3.63) + 0.18 * Math.sin(phase * 9.9)
-    const spike = Math.sin(i * 0.119 - t * 1.1) ** 24 * Math.sin(i * 3 + t)
-    const signal = env * carrier + spike * 0.54
-    c.lineTo(x + i, y + amp * Math.max(-1, Math.min(1, signal)))
+    const sp = Math.sin(i * 0.119 - t11)
+    const sp2 = sp * sp
+    const sp4 = sp2 * sp2
+    const sp8 = sp4 * sp4
+    const sp24 = sp8 * sp8 * sp8
+    const spike = sp24 * Math.sin(i * 3 + t)
+    const val = env * carrier + spike * 0.54
+    c.lineTo(x + i, y + amp * (val < -1 ? -1 : val > 1 ? 1 : val))
   }
   c.strokeStyle = color + '45'
   c.lineWidth = 6
@@ -659,15 +691,22 @@ function signal(c, x, y, w, amp, color, t) {
 function sweep(c, x, y, w, amp, color, t, phase) {
   const n = Math.round(w * 0.65)
   const drift = Math.sin(t * 0.6 + phase)
+  const t34 = phase + t * 0.34,
+    t41 = t * 0.41,
+    t84 = t * 0.84
   c.beginPath()
   for (let i = 0; i <= n; i++) {
     const u = i / n
     const a = u * (15 + phase) + 0.7 * drift
-    const pulse = Math.sin(u * Math.PI) * (0.18 + 0.82 * Math.sin(a * 0.52 + phase + t * 0.34) ** 2)
-    const peak = Math.cos(a * 0.66 + t * 0.41) ** 18
+    const sm = Math.sin(a * 0.52 + t34)
+    const pulse = Math.sin(u * Math.PI) * (0.18 + 0.82 * sm * sm)
+    const pk = Math.cos(a * 0.66 + t41)
+    const pk2 = pk * pk
+    const pk4 = pk2 * pk2
+    const pk8 = pk4 * pk4
+    const peak = pk8 * pk8 * pk2
     const dy =
-      pulse *
-      (0.76 * Math.sin(a * 1.7 + t) + 0.19 * Math.sin(a * 6.48) + 0.23 * Math.sin(i * 2.28 + t * 0.84))
+      pulse * (0.76 * Math.sin(a * 1.7 + t) + 0.19 * Math.sin(a * 6.48) + 0.23 * Math.sin(i * 2.28 + t84))
     const dx = pulse * (12 * Math.cos(a * 2.44 + t) + 6 * Math.sin(a * 5.1 + phase))
     const px = x + (i * w) / n + dx
     const level = dy + 0.54 * peak * Math.sin(i * 0.28 + t)
