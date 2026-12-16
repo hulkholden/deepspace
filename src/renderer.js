@@ -574,7 +574,7 @@ export function createPipeline(renderer, textures) {
         !lastRotation.equals(camera.quaternion) ||
         Math.abs(lastZoom - camera.zoom) >= 1e-5
       // Still views only need to follow the instruments and indicator animation.
-      if (!cameraMoved && t - lastFrame < 1 / 30 - 0.001 && lightUniforms.lamp.value === lamp) return
+      if (!cameraMoved && t - lastFrame < 1 / 30 - 0.001 && lightUniforms.lamp.value === lamp) return false
       const lampChanged = lightUniforms.lamp.value !== lamp
       lastPosition.copy(camera.position)
       lastRotation.copy(camera.quaternion)
@@ -613,6 +613,7 @@ export function createPipeline(renderer, textures) {
       if (needMirror) view(mirror, small, deck, 0, cameraMoved)
       view(camera, g, hdr, 0, cameraMoved)
       composite(camera, t)
+      return true
     }
   }
 }

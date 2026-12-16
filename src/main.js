@@ -75,12 +75,29 @@ async function start() {
   }
   window.addEventListener('hashchange', select)
   select()
+  const gl = renderer.getContext()
+  const fences = []
   let last = 0
   renderer.setAnimationLoop((ms) => {
     if (!render || active !== requested) return
-    const dt = Math.min((ms - last) * 0.001, 0.05)
+    // Drain completed GPU fences and cap work to 2 frames in flight so faster
+    // displays (e.g. 120 Hz) never overflow the 3-buffer swapchain and stall.
+    while (fences.length) {
+      const [sync, created] = fences[0]
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && ms - created < 250) break
+      gl.deleteSync(sync)
+      fences.shift()
+    }
+    if (fences.length >= 2) return
+    const dt = last ? Math.min((ms - last) * 0.001, 0.05) : 0
     const light = controls.update(dt)
-    render(camera, ms * 0.001, light)
+    if (render(camera, ms * 0.001, light)) {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      if (sync) {
+        fences.push([sync, ms])
+        gl.flush()
+      }
+    }
     last = ms
   })
 }

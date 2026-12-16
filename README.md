@@ -23,11 +23,11 @@ Open the address printed by Vite. Append `#gallery` to start on Deck 03. Each sc
 
 The [Pages workflow](.github/workflows/pages.yml) publishes the [live walkthrough](https://hulkholden.github.io/deepspace/) when you push a tag matching `v*`. It builds the tagged commit with the Bun version in `package.json` and the frozen lockfile, then uploads only `dist/`. Branch pushes and tag deletions skip deployment.
 
-To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.3.3, run
+To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.3.4, run
 
 ```sh
-git tag -a v1.3.3 -m "Release v1.3.3"
-git push origin refs/tags/v1.3.3
+git tag -a v1.3.4 -m "Release v1.3.4"
+git push origin refs/tags/v1.3.4
 ```
 
 [Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/pages.yml) for the build log and site URL. The repository uses GitHub Actions as the Pages source, and the `github-pages` environment allows tags matching `v*`.
