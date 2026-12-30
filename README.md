@@ -2,9 +2,9 @@
 
 A first-person Three.js walkthrough of two spacecraft decks. Press **1** for the operations deck or **2** for the gallery. The keyboard icon opens the scene selector on desktop and touchscreens.
 
-| [1 · Deck 07 · Operations](https://hulkholden.github.io/deepspace/) | [2 · Deck 03 · Gallery](https://hulkholden.github.io/deepspace/#gallery) |
+| [1 · Deck 07 · Operations](https://deepspace.holden.dev/) | [2 · Deck 03 · Gallery](https://deepspace.holden.dev/#gallery) |
 | --- | --- |
-| [![Monitor banks, overhead pipes and a glowing floor grille on Deck 07](docs/deck-07.jpg)](https://hulkholden.github.io/deepspace/) | [![Starlight through the windows, circular pressure frames and the reflected glow of the airlock on Deck 03](docs/deck-03.jpg)](https://hulkholden.github.io/deepspace/#gallery) |
+| [![Monitor banks, overhead pipes and a glowing floor grille on Deck 07](docs/deck-07.jpg)](https://deepspace.holden.dev/) | [![Starlight through the windows, circular pressure frames and the reflected glow of the airlock on Deck 03](docs/deck-03.jpg)](https://deepspace.holden.dev/#gallery) |
 
 On Deck 07, walk through the pressure frames to the observation window. On Deck 03, follow the floor lights past the window bays to the airlock. The gallery takes its curved frames and mix of cyan and amber lighting from [this reference](https://cdn.midjourney.com/813f31d4-57bd-460b-b8eb-85b2b7f0227e/0_0.png).
 
@@ -19,18 +19,18 @@ bun run dev
 
 Open the address printed by Vite. Append `#gallery` to start on Deck 03. Each scene loads its models on first visit. Run `bun run build` to produce the standalone static site in `dist/`. Use `bun run preview` to serve that build locally. The site uses relative asset paths and can be hosted under a subdirectory.
 
-## Publishing to GitHub Pages
+## Deploying to Cloudflare Workers
 
-The [Pages workflow](.github/workflows/pages.yml) publishes the [live walkthrough](https://hulkholden.github.io/deepspace/) when you push a tag matching `v*`. It builds the tagged commit with the Bun version in `package.json` and the frozen lockfile, then uploads only `dist/`. Branch pushes and tag deletions skip deployment.
+The [deploy workflow](.github/workflows/deploy.yml) builds the site with Bun and deploys `dist/` as a Cloudflare Workers Static Assets project to [deepspace.holden.dev](https://deepspace.holden.dev/) using the `cf` CLI on pushes to `main` and manual `workflow_dispatch` runs. Pull requests run `cf deploy dist --dry-run` to validate the build and configuration.
 
-To publish, update the version in `package.json` and commit the changes. Tag that commit and push the tag. For example, for version 1.3.4, run
+To verify or deploy locally (requires Node.js 22.18+ for `cf`):
 
 ```sh
-git tag -a v1.3.4 -m "Release v1.3.4"
-git push origin refs/tags/v1.3.4
+bun run deploy:dry-run
+bun run deploy
 ```
 
-[Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/pages.yml) for the build log and site URL. The repository uses GitHub Actions as the Pages source, and the `github-pages` environment allows tags matching `v*`.
+[Check the deployment](https://github.com/hulkholden/deepspace/actions/workflows/deploy.yml) for the build and deploy logs.
 
 ## Controls
 
