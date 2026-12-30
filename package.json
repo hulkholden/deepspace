@@ -7,12 +7,15 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "deploy:dry-run": "bun run build && cf deploy dist --dry-run",
+    "deploy": "bun run build && cf deploy dist"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
+    "cf": "^1.4.0",
     "vite": "6.4.6"
   }
 }
